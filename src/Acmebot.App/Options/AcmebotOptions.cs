@@ -11,6 +11,8 @@ public class AcmebotOptions
     [Range(0, 100)]
     public int RenewBeforeExpiry { get; set; } = 30;
 
+    public RenewalTimeWindowOptions? RenewalTimeWindow { get; set; }
+
     public bool RequireAppRoles { get; set; } = false;
 
     public bool UseSystemNameServer { get; set; } = false;

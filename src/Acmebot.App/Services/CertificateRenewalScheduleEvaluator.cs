@@ -61,6 +61,70 @@ internal static class CertificateRenewalScheduleEvaluator
         return suggestedWindowStart.AddTicks(offsetTicks);
     }
 
+    /// <summary>
+    /// Selects a renewal time inside both the suggested window and the daily time window.
+    /// Falls back to the normal selection if they do not overlap.
+    /// </summary>
+    public static DateTimeOffset SelectRenewalTime(
+        string certificateIdentifier,
+        DateTimeOffset suggestedWindowStart,
+        DateTimeOffset suggestedWindowEnd,
+        TimeSpan timeWindowStart,
+        TimeSpan timeWindowEnd)
+    {
+        var renewalTime = SelectRenewalTime(certificateIdentifier, suggestedWindowStart, suggestedWindowEnd);
+
+        var aligned = AlignToTimeWindow(renewalTime, timeWindowStart, timeWindowEnd);
+
+        if (aligned < suggestedWindowEnd)
+        {
+            return aligned;
+        }
+
+        // Too late: take the first time window inside the suggested window.
+        var earliest = IsWithinTimeWindow(suggestedWindowStart, timeWindowStart, timeWindowEnd)
+            ? suggestedWindowStart
+            : GetNextTimeWindowStart(suggestedWindowStart, timeWindowStart);
+
+        return earliest < suggestedWindowEnd ? earliest : renewalTime;
+    }
+
+    public static bool IsWithinTimeWindow(DateTimeOffset time, TimeSpan timeWindowStart, TimeSpan timeWindowEnd)
+    {
+        var timeOfDay = time.UtcDateTime.TimeOfDay;
+
+        return timeWindowStart < timeWindowEnd
+            ? timeOfDay >= timeWindowStart && timeOfDay < timeWindowEnd
+            : timeOfDay >= timeWindowStart || timeOfDay < timeWindowEnd;
+    }
+
+    public static DateTimeOffset GetNextTimeWindowStart(DateTimeOffset time, TimeSpan timeWindowStart)
+    {
+        var utc = time.ToUniversalTime();
+        var candidate = new DateTimeOffset(utc.UtcDateTime.Date, TimeSpan.Zero).Add(timeWindowStart);
+
+        return candidate > utc ? candidate : candidate.AddDays(1);
+    }
+
+    /// <summary>
+    /// Moves a time outside the daily time window into the next window.
+    /// The offset is derived from the input, so the result is stable and spread across the window.
+    /// </summary>
+    public static DateTimeOffset AlignToTimeWindow(DateTimeOffset time, TimeSpan timeWindowStart, TimeSpan timeWindowEnd)
+    {
+        if (IsWithinTimeWindow(time, timeWindowStart, timeWindowEnd))
+        {
+            return time;
+        }
+
+        var windowLength = timeWindowEnd > timeWindowStart
+            ? timeWindowEnd - timeWindowStart
+            : timeWindowEnd + TimeSpan.FromDays(1) - timeWindowStart;
+        var offset = TimeSpan.FromTicks(time.UtcTicks % windowLength.Ticks);
+
+        return GetNextTimeWindowStart(time, timeWindowStart).Add(offset);
+    }
+
     public static DateTimeOffset SelectNextCheck(
         DateTimeOffset now,
         DateTimeOffset renewalTime,

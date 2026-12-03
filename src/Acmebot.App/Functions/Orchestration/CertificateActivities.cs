@@ -22,6 +22,9 @@ public class CertificateActivities(
     // How long to wait before checking the ACME renewal information (ARI) again when it cannot be used right now.
     private static readonly TimeSpan s_renewalInfoCheckInterval = TimeSpan.FromHours(6);
 
+    // Do not postpone a renewal if the certificate expires within this time after the next window starts.
+    private static readonly TimeSpan s_minimumLifetimeToPostponeRenewal = TimeSpan.FromDays(1);
+
     [Function(nameof(EvaluateCertificateRenewal))]
     public async Task<CertificateRenewalEvaluation> EvaluateCertificateRenewal([ActivityTrigger] string certificateName)
     {
@@ -45,7 +48,7 @@ public class CertificateActivities(
             };
         }
 
-        var evaluation = await EvaluateRenewalAsync(certificate.Properties, now);
+        var evaluation = ApplyRenewalTimeWindow(await EvaluateRenewalAsync(certificate.Properties, now), certificate.Properties.ExpiresOn, now);
 
         return evaluation.ShouldRenew
             ? evaluation with { CertificatePolicy = certificate.ToCertificatePolicyItem() }
@@ -99,7 +102,9 @@ public class CertificateActivities(
                 {
                     var renewalInfo = await acmeContext.Client.GetRenewalInfoAsync(certificateId);
                     var suggestedWindow = renewalInfo.Resource.SuggestedWindow;
-                    var renewalTime = CertificateRenewalScheduleEvaluator.SelectRenewalTime(certificateId, suggestedWindow.Start, suggestedWindow.End);
+                    var renewalTime = _options.RenewalTimeWindow is { } timeWindow
+                        ? CertificateRenewalScheduleEvaluator.SelectRenewalTime(certificateId, suggestedWindow.Start, suggestedWindow.End, timeWindow.Start, timeWindow.End)
+                        : CertificateRenewalScheduleEvaluator.SelectRenewalTime(certificateId, suggestedWindow.Start, suggestedWindow.End);
 
                     return new CertificateRenewalEvaluation
                     {
@@ -145,6 +150,34 @@ public class CertificateActivities(
             // so the scheduler can stop instead of treating it as a retriable renewal error.
             throw new PreconditionException("Certificate was not found.", ex);
         }
+    }
+
+    private CertificateRenewalEvaluation ApplyRenewalTimeWindow(CertificateRenewalEvaluation evaluation, DateTimeOffset? expiresOn, DateTimeOffset now)
+    {
+        if (_options.RenewalTimeWindow is not { } timeWindow || !evaluation.IsActive || !evaluation.ShouldRenew)
+        {
+            return evaluation;
+        }
+
+        if (CertificateRenewalScheduleEvaluator.IsWithinTimeWindow(now, timeWindow.Start, timeWindow.End))
+        {
+            return evaluation;
+        }
+
+        var nextTimeWindowStart = CertificateRenewalScheduleEvaluator.GetNextTimeWindowStart(now, timeWindow.Start);
+
+        // Renew now if the certificate is (almost) expired by the next window.
+        if (expiresOn is not { } expires || expires <= nextTimeWindowStart.Add(s_minimumLifetimeToPostponeRenewal))
+        {
+            return evaluation;
+        }
+
+        return evaluation with
+        {
+            ShouldRenew = false,
+            NextCheck = nextTimeWindowStart,
+            Reason = $"Renewal postponed until the renewal time window ({timeWindow})."
+        };
     }
 
     private static DateTimeOffset SelectNextCheck(DateTimeOffset now, DateTimeOffset renewalTime, TimeSpan? retryAfter)

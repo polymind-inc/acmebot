@@ -47,6 +47,8 @@ builder.Services.Configure<JsonSerializerOptions>(options =>
 builder.Services.AddOptions<AcmebotOptions>()
        .Bind(builder.Configuration.GetSection("Acmebot"))
        .ValidateDataAnnotations()
+       .Validate(options => options.RenewalTimeWindow?.IsValid() ?? true,
+                 "Acmebot:RenewalTimeWindow needs a different Start and End between 00:00 and 23:59 (UTC).")
        .ValidateOnStart();
 
 builder.Services.AddWebhookOptions(builder.Configuration.GetSection("Acmebot:Webhook"));

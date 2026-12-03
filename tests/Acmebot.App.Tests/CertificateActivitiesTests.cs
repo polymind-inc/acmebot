@@ -154,12 +154,76 @@ public sealed class CertificateActivitiesTests
         Assert.Equal(2, handler.RequestCount);
     }
 
-    private static IOptions<AcmebotOptions> CreateOptions() => Microsoft.Extensions.Options.Options.Create(new AcmebotOptions
+    [Theory]
+    [InlineData("local")]
+    [InlineData("ari")]
+    [InlineData("ari-failure")]
+    public async Task EvaluateCertificateRenewal_WhenDueOutsideTimeWindow_PostponesToNextWindow(string scenario)
+    {
+        using var handler = new RenewalInfoHandler(scenario);
+        using var httpClient = new HttpClient(handler);
+        var timeWindow = CreateTimeWindow(startOffset: TimeSpan.FromHours(2));
+        var options = CreateOptions(timeWindow);
+        using var factory = CreateFactory(options, httpClient);
+        var client = new RecordingCertificateClient(CreateCertificate(DateTimeOffset.UtcNow.AddDays(10), scenario == "local" ? null : "certificate-id"));
+
+        var before = DateTimeOffset.UtcNow;
+        var evaluation = await CreateActivities(factory, client, options).EvaluateCertificateRenewal("example-com");
+
+        Assert.True(evaluation.IsActive);
+        Assert.False(evaluation.ShouldRenew);
+        Assert.Null(evaluation.CertificatePolicy);
+        Assert.Equal(CertificateRenewalScheduleEvaluator.GetNextTimeWindowStart(before, timeWindow.Start), evaluation.NextCheck);
+        Assert.Contains("time window", evaluation.Reason);
+    }
+
+    [Fact]
+    public async Task EvaluateCertificateRenewal_WhenDueInsideTimeWindow_Renews()
+    {
+        using var handler = new RenewalInfoHandler("local");
+        using var httpClient = new HttpClient(handler);
+        var options = CreateOptions(CreateTimeWindow(startOffset: TimeSpan.FromHours(-1)));
+        using var factory = CreateFactory(options, httpClient);
+        var client = new RecordingCertificateClient(CreateCertificate(DateTimeOffset.UtcNow.AddDays(10)));
+
+        var evaluation = await CreateActivities(factory, client, options).EvaluateCertificateRenewal("example-com");
+
+        Assert.True(evaluation.ShouldRenew);
+        Assert.NotNull(evaluation.CertificatePolicy);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0.5)]
+    public async Task EvaluateCertificateRenewal_WhenExpiringBeforeNextTimeWindow_RenewsImmediately(double expiresInDays)
+    {
+        using var handler = new RenewalInfoHandler(expiresInDays < 0 ? "expired" : "local");
+        using var httpClient = new HttpClient(handler);
+        var options = CreateOptions(CreateTimeWindow(startOffset: TimeSpan.FromHours(2)));
+        using var factory = CreateFactory(options, httpClient);
+        var client = new RecordingCertificateClient(CreateCertificate(DateTimeOffset.UtcNow.AddDays(expiresInDays)));
+
+        var evaluation = await CreateActivities(factory, client, options).EvaluateCertificateRenewal("example-com");
+
+        Assert.True(evaluation.ShouldRenew);
+    }
+
+    // Two hour window, starting at the given offset from now (UTC).
+    private static RenewalTimeWindowOptions CreateTimeWindow(TimeSpan startOffset)
+    {
+        var start = TimeSpan.FromTicks(((DateTimeOffset.UtcNow.UtcDateTime.TimeOfDay + startOffset).Ticks % TimeSpan.TicksPerDay + TimeSpan.TicksPerDay) % TimeSpan.TicksPerDay);
+        var end = TimeSpan.FromTicks((start + TimeSpan.FromHours(2)).Ticks % TimeSpan.TicksPerDay);
+
+        return new RenewalTimeWindowOptions { Start = start, End = end };
+    }
+
+    private static IOptions<AcmebotOptions> CreateOptions(RenewalTimeWindowOptions? timeWindow = null) => Microsoft.Extensions.Options.Options.Create(new AcmebotOptions
     {
         Endpoint = new Uri("https://acme.example/directory"),
         Contacts = "admin@example.com",
         VaultBaseUrl = "https://vault.example/",
-        RenewBeforeExpiry = 20
+        RenewBeforeExpiry = 20,
+        RenewalTimeWindow = timeWindow
     });
 
     private static AcmeClientFactory CreateFactory(IOptions<AcmebotOptions> options, HttpClient httpClient)

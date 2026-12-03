@@ -105,6 +105,7 @@ internal static class ConfigurationSnapshot
                 Text("Key Vault URL", DisplayUrl(options.VaultBaseUrl)),
                 Text("Managed identity client ID", options.ManagedIdentityClientId),
                 Text("Renewal threshold (% of lifetime remaining)", options.RenewBeforeExpiry.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Text("Renewal time window", options.RenewalTimeWindow?.ToString()),
                 Text("Require app roles", options.RequireAppRoles ? "Yes" : "No"),
                 Text("Use system name server", options.UseSystemNameServer ? "Yes" : "No")
             ]),
