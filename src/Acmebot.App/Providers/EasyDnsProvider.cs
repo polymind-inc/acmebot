@@ -55,7 +55,9 @@ public class EasyDnsProvider : IDnsProvider
     {
         var records = await _easyDnsClient.ListRecordsAsync(zone.Name, cancellationToken);
 
-        var recordsToDelete = records.Where(x => string.Equals(x.Host, relativeRecordName, StringComparison.OrdinalIgnoreCase) && x.Type == "TXT");
+        var recordsToDelete = records.Where(x =>
+            string.Equals(x.Host, relativeRecordName, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(x.Type, "TXT", StringComparison.OrdinalIgnoreCase));
 
         foreach (var record in recordsToDelete)
         {

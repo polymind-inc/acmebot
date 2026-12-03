@@ -111,6 +111,30 @@ public sealed class EasyDnsProviderTests
             handler.Requests.Where(x => x.Method == HttpMethod.Delete).Select(x => x.Path));
     }
 
+    [Fact]
+    public async Task DeleteTxtRecordAsync_MatchesHostAndTypeCaseInsensitively()
+    {
+        using var handler = new RecordingHandler(request => request.Method == HttpMethod.Get
+            ? Json(new
+            {
+                data = new object[]
+                {
+                    new { id = "201", domain = "example.com", host = "_ACME-Challenge.WWW", type = "txt", rdata = "a", ttl = "60", prio = "0" },
+                    new { id = "202", domain = "example.com", host = "_acme-challenge.www", type = "TXT", rdata = "b", ttl = "60", prio = "0" },
+                    new { id = "203", domain = "example.com", host = "_acme-challenge", type = "TXT", rdata = "c", ttl = "60", prio = "0" }
+                }
+            })
+            : new HttpResponseMessage(HttpStatusCode.OK));
+        var provider = new EasyDnsProvider(s_options, handler);
+        var zone = new DnsZone { Id = "example.com", Name = "example.com" };
+
+        await provider.DeleteTxtRecordAsync(zone, "_acme-challenge.www", TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            ["/zones/records/example.com/201", "/zones/records/example.com/202"],
+            handler.Requests.Where(x => x.Method == HttpMethod.Delete).Select(x => x.Path));
+    }
+
     private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
 
     private sealed record RecordedRequest(HttpMethod Method, string Path, AuthenticationHeaderValue? Authorization, string? Body);
