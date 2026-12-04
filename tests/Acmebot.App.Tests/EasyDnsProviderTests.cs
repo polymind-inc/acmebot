@@ -215,10 +215,10 @@ public sealed class EasyDnsProviderTests
     }
 
     [Fact]
-    public async Task Requests_HonourRetryAfterForRateLimitedResponse()
+    public async Task Requests_HonorRetryAfterForRateLimitedResponse()
     {
         // easyDNS does not currently send a Retry-After header.
-        // This test ensures the header is honoured if easyDNS starts including it on rate-limited responses.
+        // This test ensures the header is honored if easyDNS starts including it on rate-limited responses.
         var attempts = 0;
         using var handler = new RecordingHandler(_ =>
         {
@@ -241,6 +241,39 @@ public sealed class EasyDnsProviderTests
     }
 
     [Fact]
+    public async Task Requests_HonorRetryAfterUpToSixtySeconds()
+    {
+        var attempts = 0;
+        using var handler = new RecordingHandler(_ => ++attempts > 1 ? Json(new { data = new { } }) : RateLimited(TimeSpan.FromSeconds(60)));
+        var clock = new ManualTimeProvider();
+        var provider = CreateProvider(handler, clock);
+        var zone = new DnsZone { Id = "example.com", Name = "example.com" };
+
+        await provider.CreateTxtRecordAsync(zone, "_acme-challenge", ["value-1"], TestContext.Current.CancellationToken);
+
+        Assert.Equal(TimeSpan.FromSeconds(60), clock.Delays[0]);
+    }
+
+    [Fact]
+    public async Task Requests_RetryAfterLongerThanSixtySeconds_FailsWithoutRetrying()
+    {
+        using var handler = new RecordingHandler(_ => RateLimited(TimeSpan.FromSeconds(3600)));
+        var clock = new ManualTimeProvider();
+        var provider = CreateProvider(handler, clock);
+        var zone = new DnsZone { Id = "example.com", Name = "example.com" };
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(
+            () => provider.CreateTxtRecordAsync(zone, "_acme-challenge", ["value-1"], TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            "easyDNS asked to wait 3600 seconds before retrying, which is longer than the 60 seconds Acmebot waits. " +
+            "The API rate limit was exceeded; try again later.",
+            exception.Message);
+        Assert.Single(handler.Requests);
+        Assert.Empty(clock.Delays);
+    }
+
+    [Fact]
     public async Task Requests_StopRetryingAfterBoundedAttempts()
     {
         using var handler = new RecordingHandler(_ => new HttpResponseMessage((HttpStatusCode)420));
@@ -260,7 +293,7 @@ public sealed class EasyDnsProviderTests
     public async Task DeleteTxtRecordAsync_FollowsRecordPagination()
     {
         // The Swagger documentation does not list start or max as query parameters for record listings, but the live
-        // API honours them. It also types "data" as a single record; the live API returns an array, and both are
+        // API honors them. It also types "data" as a single record; the live API returns an array, and both are
         // supported.
         using var handler = new RecordingHandler(request =>
         {
@@ -538,6 +571,13 @@ public sealed class EasyDnsProviderTests
     }
 
     private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
+
+    private static HttpResponseMessage RateLimited(TimeSpan retryAfter)
+    {
+        var response = new HttpResponseMessage((HttpStatusCode)420);
+        response.Headers.RetryAfter = new RetryConditionHeaderValue(retryAfter);
+        return response;
+    }
 
     private sealed record RecordedRequest(HttpMethod Method, string Path, string Query, AuthenticationHeaderValue? Authorization, string? Body);
 

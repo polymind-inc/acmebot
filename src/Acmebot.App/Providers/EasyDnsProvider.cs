@@ -251,6 +251,9 @@ public class EasyDnsProvider : IDnsProvider
         private static readonly TimeSpan s_initialRetryDelay = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan s_maximumRetryDelay = TimeSpan.FromSeconds(8);
 
+        // A Retry-After from easyDNS is honored up to this limit. A longer wait fails immediately instead of holding up the activity.
+        private static readonly TimeSpan s_maximumRetryAfter = TimeSpan.FromSeconds(60);
+
         private readonly Lock _lock = new();
         private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? ((d, ct) => Task.Delay(d, timeProvider, ct));
 
@@ -292,6 +295,15 @@ public class EasyDnsProvider : IDnsProvider
                         error.StatusCode);
                 }
 
+                if (retryDelay > s_maximumRetryAfter)
+                {
+                    throw new HttpRequestException(
+                        $"easyDNS asked to wait {retryDelay.TotalSeconds:0} seconds before retrying, which is longer than the {s_maximumRetryAfter.TotalSeconds:0} seconds Acmebot waits. " +
+                        "The API rate limit was exceeded; try again later.",
+                        null,
+                        error.StatusCode);
+                }
+
                 await _delay(retryDelay, cancellationToken);
             }
         }
@@ -323,7 +335,7 @@ public class EasyDnsProvider : IDnsProvider
 
             if (retryAfter is { } value && value > TimeSpan.Zero)
             {
-                return value < s_maximumRetryDelay ? value : s_maximumRetryDelay;
+                return value;
             }
 
             var backoff = s_initialRetryDelay * Math.Pow(2, attempt - 1);
