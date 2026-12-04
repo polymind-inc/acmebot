@@ -196,6 +196,8 @@ Acmebot__EasyDns__ApiToken=<api-token>
 Acmebot__EasyDns__ApiKey=<api-key>
 ```
 
+easyDNS limits API requests to one per second and, by default, 500 per day. Acmebot spaces easyDNS requests at least one second apart and retries rate-limited (HTTP 420) responses with a bounded backoff. Keeping the daily number of requests within your easyDNS account's limit is up to you; requests beyond it fail until easyDNS resets the count.
+
 ## Gandi LiveDNS
 
 Use a Gandi LiveDNS API key with access to the domains Acmebot should manage.
