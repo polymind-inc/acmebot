@@ -7,6 +7,8 @@ using Azure;
 using Azure.Core.Pipeline;
 using Azure.Storage.Blobs;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using Xunit;
 
 namespace Acmebot.App.Tests;
@@ -152,11 +154,12 @@ public sealed class BlobAcmeStateStoreTests
             VaultBaseUrl = "https://vault.example/"
         });
 
-        return new BlobAcmeStateStore(container, options);
+        return new BlobAcmeStateStore(container, options, NullLogger<BlobAcmeStateStore>.Instance);
     }
 
     private sealed class LeaseStorageHandler : HttpMessageHandler
     {
+        private readonly Lock _gate = new();
         private bool _containerExists;
         private string? _leaseId;
 
@@ -170,7 +173,7 @@ public sealed class BlobAcmeStateStoreTests
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            lock (this)
+            lock (_gate)
             {
                 if (request.RequestUri!.Query.Contains("restype=container", StringComparison.Ordinal))
                 {
