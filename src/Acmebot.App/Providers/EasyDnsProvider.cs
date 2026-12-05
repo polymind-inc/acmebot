@@ -68,7 +68,15 @@ public class EasyDnsProvider : IDnsProvider
             }
             catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NotAcceptable)
             {
-                // easyDNS returns HTTP 406 for a record ID that no longer exists, so the record is already gone.
+                if (ex.StatusCode == HttpStatusCode.NotAcceptable)
+                {
+                    var remainingRecords = await _easyDnsClient.SearchRecordsAsync(zone.Name, relativeRecordName, cancellationToken);
+
+                    if (remainingRecords.Any(x => x.Id == record.Id))
+                    {
+                        throw;
+                    }
+                }
             }
         }
     }
