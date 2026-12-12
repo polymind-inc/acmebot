@@ -1,4 +1,5 @@
-﻿using System.Net.Http.Json;
+﻿using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 using Acmebot.Acme;
@@ -498,6 +499,35 @@ public sealed class DnsChallengeActivitiesTests
         Assert.Equal(0, otherProvider.ListCount);
         Assert.Empty(otherProvider.Created);
         Assert.Empty(otherProvider.Deleted);
+    }
+
+    [Theory]
+    [InlineData("DNS Made Easy")]
+    [InlineData("TransIP DNS")]
+    public async Task Cleanup_LegacyMixedCaseChallenges_DeletesOnlyMatchingTxtRecord(string providerName)
+    {
+        using var handler = new CleanupHandler();
+        IDnsProvider provider = providerName switch
+        {
+            "DNS Made Easy" => new DnsMadeEasyProvider(new DnsMadeEasyOptions { ApiKey = "test", SecretKey = "test" }, handler),
+            "TransIP DNS" => new TransIpProvider(handler),
+            _ => throw new ArgumentOutOfRangeException(nameof(providerName))
+        };
+        using var disposable = provider as IDisposable;
+        using var httpClient = new HttpClient(new AuthorizationHandler());
+        using var factory = CreateFactory(httpClient);
+        var activities = CreateActivities(factory, provider);
+        var challenges = new[]
+        {
+            CreateChallenge("_acme-challenge.WWW.example.com", "first"),
+            CreateChallenge("_acme-challenge.www.example.com", "second")
+        };
+        var zones = new[] { new DnsZone { Id = "42", Name = "example.com" } };
+
+        await activities.CleanupDnsChallenge(RoundTrip((providerName, challenges, zones)), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, handler.ListCount);
+        Assert.Equal(1, handler.DeleteCount);
     }
 
     [Fact]
@@ -1012,6 +1042,52 @@ public sealed class DnsChallengeActivitiesTests
         public int MessageSize => throw new NotSupportedException();
         public NameServer NameServer => throw new NotSupportedException();
         public DnsQuerySettings Settings => throw new NotSupportedException();
+    }
+
+    private sealed class CleanupHandler : HttpMessageHandler
+    {
+        public int ListCount { get; private set; }
+        public int DeleteCount { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Get)
+            {
+                ListCount++;
+                var records = new[]
+                {
+                    new { id = 1, name = "_acme-challenge.www", type = "TXT", content = "token" },
+                    new { id = 2, name = "_acme-challenge.www", type = "A", content = "192.0.2.1" },
+                    new { id = 3, name = "_acme-challenge.other", type = "TXT", content = "other" }
+                };
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = path switch
+                    {
+                        "/V2.0/dns/managed/42/records" => JsonContent.Create(new { data = records, totalPages = 1 }),
+                        "/v6/domains/example.com/dns" => JsonContent.Create(new { dnsEntries = records }),
+                        _ => throw new InvalidOperationException(path)
+                    }
+                };
+            }
+
+            Assert.Equal(HttpMethod.Delete, request.Method);
+            if (path == "/v6/domains/example.com/dns")
+            {
+                var body = await request.Content!.ReadFromJsonAsync<TransIpProvider.DnsEntryRequest>(cancellationToken);
+                Assert.Equal("_acme-challenge.www", body!.DnsEntry!.Name);
+                Assert.Equal("TXT", body.DnsEntry.Type);
+                Assert.Equal("token", body.DnsEntry.Content);
+            }
+            else
+            {
+                Assert.Equal("/V2.0/dns/managed/42/records/1", path);
+            }
+
+            DeleteCount++;
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
     }
 
     private sealed class AuthorizationHandler : HttpMessageHandler
