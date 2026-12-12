@@ -51,6 +51,8 @@ For an existing vault, confirm that:
 
 The template creates Application Insights and can create or reuse a Log Analytics workspace. Application Insights receives function execution telemetry and outbound HTTP dependency telemetry through OpenTelemetry.
 
+For a minimal-cost custom deployment, you can omit Application Insights and Log Analytics. Omit `APPLICATIONINSIGHTS_CONNECTION_STRING` to disable the Azure Monitor exporter; the application can run without it. The standard deployment template still provisions monitoring resources. Without monitoring, use the Function App's available platform logs to investigate failures.
+
 ## Provisioned Resources
 
 The standard deployment creates:
