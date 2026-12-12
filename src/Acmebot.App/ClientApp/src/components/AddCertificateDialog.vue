@@ -7,8 +7,7 @@ import { displayDnsName } from '@/utils/certificates';
 import { createCertificateName, createDelegatedDnsAlias } from '@/utils/dnsNames';
 
 import AdvancedCertificateOptions from './AdvancedCertificateOptions.vue';
-import DelegatedDnsNameEditor from './DelegatedDnsNameEditor.vue';
-import ManagedDnsNameEditor from './ManagedDnsNameEditor.vue';
+import DnsNameEditor from './DnsNameEditor.vue';
 import SearchableZoneSelect from './SearchableZoneSelect.vue';
 
 const props = defineProps<{
@@ -35,26 +34,7 @@ interface TagValidationOutcome {
   message: string;
 }
 
-const issueModeOptions = {
-  managed: {
-    editor: ManagedDnsNameEditor,
-    zoneLabel: 'DNS zone',
-    zoneStepLabel: 'DNS zone',
-    emptyStatusLabel: 'Select zone',
-    useSelectedZoneProvider: false,
-    useGeneratedDnsAlias: false,
-  },
-  delegated: {
-    editor: DelegatedDnsNameEditor,
-    zoneLabel: 'CNAME zone',
-    zoneStepLabel: 'CNAME zone',
-    emptyStatusLabel: 'Select zone',
-    useSelectedZoneProvider: true,
-    useGeneratedDnsAlias: true,
-  },
-} as const;
-
-type IssueMode = keyof typeof issueModeOptions;
+type IssueMode = 'managed' | 'delegated';
 
 const selectedZone = ref<SelectableDnsZone | null>(null);
 
@@ -75,8 +55,7 @@ const form = reactive({
   tags: [] as CertificateTagInput[],
 });
 
-const activeIssueMode = computed(() => issueModeOptions[form.issueMode]);
-const dnsNameEditorComponent = computed(() => activeIssueMode.value.editor);
+const delegated = computed(() => form.issueMode === 'delegated');
 const customCertificateName = computed(() => form.certificateName.trim());
 const defaultCertificateName = computed(() => (form.dnsNames.length > 0 ? createCertificateName(form.dnsNames[0]) : ''));
 const effectiveCertificateName = computed(() => (form.useAdvancedOptions && customCertificateName.value ? customCertificateName.value : defaultCertificateName.value));
@@ -84,9 +63,8 @@ const certificateNameError = computed(() => (effectiveCertificateName.value ? va
 const keyOptionError = computed(() => validateKeyOptions());
 const tagValidation = computed(() => (form.useAdvancedOptions ? validateTags(form.tags) : { tags: {}, message: '' }));
 const tagError = computed(() => tagValidation.value.message);
-const zoneLabel = computed(() => activeIssueMode.value.zoneLabel);
-const zoneStepLabel = computed(() => activeIssueMode.value.zoneStepLabel);
-const delegatedDnsAlias = computed(() => (activeIssueMode.value.useGeneratedDnsAlias && selectedZone.value ? createDelegatedDnsAlias(form.dnsNames, selectedZone.value) : ''));
+const zoneLabel = computed(() => delegated.value ? 'CNAME zone' : 'DNS zone');
+const delegatedDnsAlias = computed(() => (delegated.value && selectedZone.value ? createDelegatedDnsAlias(form.dnsNames, selectedZone.value) : ''));
 const submitValidationMessage = computed(() => {
   if (form.dnsNames.length === 0) {
     return 'Add at least one DNS name.';
@@ -105,7 +83,7 @@ const issueStatusLabel = computed(() => {
     return 'Add DNS name';
   }
 
-  return activeIssueMode.value.emptyStatusLabel;
+  return 'Select zone';
 });
 const dnsNamesSummary = computed(() => {
   if (form.dnsNames.length === 0) {
@@ -138,14 +116,14 @@ watch(
   () => form.issueMode,
   () => {
     form.dnsNames = [];
-    form.dnsProviderName = activeIssueMode.value.useSelectedZoneProvider && selectedZone.value ? selectedZone.value.dnsProviderName : '';
+    form.dnsProviderName = delegated.value && selectedZone.value ? selectedZone.value.dnsProviderName : '';
   },
 );
 
 watch(
   selectedZone,
   (zone) => {
-    if (activeIssueMode.value.useSelectedZoneProvider) {
+    if (delegated.value) {
       form.dnsProviderName = zone?.dnsProviderName ?? '';
     } else if (form.dnsNames.length === 0) {
       form.dnsProviderName = '';
@@ -255,7 +233,7 @@ function removeDnsName(dnsName: string): void {
   form.dnsNames = form.dnsNames.filter((candidate) => candidate !== dnsName);
 
   if (form.dnsNames.length === 0) {
-    form.dnsProviderName = activeIssueMode.value.useSelectedZoneProvider && selectedZone.value ? selectedZone.value.dnsProviderName : '';
+    form.dnsProviderName = delegated.value && selectedZone.value ? selectedZone.value.dnsProviderName : '';
   }
 }
 
@@ -268,7 +246,7 @@ function submit(): void {
     return;
   }
 
-  const dnsAlias = activeIssueMode.value.useGeneratedDnsAlias ? delegatedDnsAlias.value : '';
+  const dnsAlias = delegatedDnsAlias.value;
 
   const policy: CertificatePolicyItem = {
     dnsNames: form.dnsNames,
@@ -355,7 +333,7 @@ function submit(): void {
                 aria-hidden="true"
               />
               <div class="setup-step__body">
-                <span>{{ zoneStepLabel }}</span>
+                <span>{{ zoneLabel }}</span>
                 <strong>{{ selectedZone ? displayDnsName(selectedZone.name) : 'Not selected' }}</strong>
                 <small v-if="selectedZone">{{ selectedZone.dnsProviderName }}</small>
               </div>
@@ -438,8 +416,10 @@ function submit(): void {
               />
             </div>
 
-            <component
-              :is="dnsNameEditorComponent"
+            <DnsNameEditor
+              :key="form.issueMode"
+              :delegated="delegated"
+              :delegated-dns-alias="delegatedDnsAlias"
               :selected-zone="selectedZone"
               :dns-names="form.dnsNames"
               :dns-provider-name="form.dnsProviderName"

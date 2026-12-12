@@ -40,3 +40,15 @@ it('shows hours for short-lived certificates and expires exactly at the deadline
   expect(getCertificateStatus(certificate).kind).toBe('expired');
   expect(getCertificateStatus({ ...certificate, enabled: false }).kind).toBe('disabled');
 });
+
+it.each([
+  [1440, '1d 0h remaining'],
+  [1439, '23h remaining'],
+  [1410, '23h remaining'],
+  [60, '1h remaining'],
+  [20, '<1h remaining'],
+])('formats short-lived certificates with %i minutes left', (minutes, label) => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.parse(certificate.expiresOn) - minutes * 60_000);
+  expect(getCertificateStatus(certificate).label).toBe(label);
+});
