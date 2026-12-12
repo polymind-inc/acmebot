@@ -82,7 +82,7 @@ The dashboard's **Account** panel uses this endpoint. See the [DNS-PERSIST-01 op
 | --- | --- |
 | `202` | Operation is pending or running. |
 | `200` | Operation completed. |
-| Problem response | Operation failed. |
+| Problem response | The operation failed, was terminated or suspended, or returned an unexpected state. |
 
 ## Issue Certificate
 
@@ -121,7 +121,7 @@ Accept: application/json
 | `keyCurveName` | For EC/EC-HSM | `P-256`, `P-384`, `P-521`, or `P-256K`. |
 | `reuseKey` | No | Whether Key Vault should reuse the certificate key. |
 | `dnsAlias` | No | Alternate ASCII/punycode domain used for DNS-01 validation. Acmebot writes TXT records at `_acme-challenge.<dnsAlias>`, so omit the `_acme-challenge` prefix and trailing dot from this value. |
-| `profile` | No | ACME profile to request for this certificate. When omitted, Acmebot uses `Acmebot__PreferredProfile` if configured. |
+| `profile` | No | ACME profile to request for this certificate. Omit it to use the deployment default (`Acmebot__PreferredProfile`) and clear any per-certificate profile from a reused pending operation. |
 | `tags` | No | Custom Key Vault certificate tags. `Acmebot` is reserved. |
 
 For delegated DNS-01 validation, set `dnsNames` to the certificate names and set `dnsAlias` to a unique record in a zone Acmebot can update. For each DNS name, create a CNAME from `_acme-challenge.<dnsName>` to `_acme-challenge.<dnsAlias>` in the authoritative DNS provider for the certificate domain.

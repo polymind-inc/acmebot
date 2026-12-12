@@ -35,13 +35,13 @@ Acmebot is a Function App that coordinates ACME certificate orders, DNS-01 valid
 12. Acmebot downloads the issued chain and merges it into Key Vault.
 13. Acmebot stores metadata tags and sends a completion webhook.
 
-DNS records are always cleaned up after challenge processing, even when an operation fails.
+Acmebot attempts to remove challenge records even when validation fails. Provider errors can leave records that require manual cleanup. See [DNS providers](../guide/dns-providers) for delegated apex handling.
 
-The precondition check enumerates DNS zones once, before creating the ACME order. It passes only the relevant `DnsZone` objects to authorization and cleanup activities, including more specific `_acme-challenge` zones. `DnsZone` contains only the zone identifier, name, and name servers, so it can be serialized directly without provider clients or credentials. Both activities reuse this snapshot and select the configured provider by name instead of enumerating zones again. Provider method definitions and record creation and deletion operations are unchanged.
+The precondition check enumerates DNS zones once, before creating the ACME order. It passes only the relevant `DnsZone` objects to authorization and cleanup activities, including more specific `_acme-challenge` zones. `DnsZone` contains only the zone identifier, name, and name servers, so it can be serialized directly without provider clients or credentials. Both activities reuse this snapshot and select the configured provider by name instead of enumerating zones again.
 
 When there are no authorization URLs or all authorizations are already valid, issuance skips DNS writes, propagation waits, TXT checks, challenge answers, and cleanup. It still waits for the order to become ready before finalization. Orders that are immediately ready still run the precondition check first.
 
-REST API callers can opt into `usePrevalidatedAuthorization`. In that mode, issuance also skips the DNS precondition and requires no DNS provider. An order that is already ready proceeds to finalization; otherwise, the `CheckPrevalidatedAuthorizations` activity requires every authorization to be valid before polling for order readiness. Any other authorization state fails without challenge processing or DNS-01 fallback. The default DNS-01 activity sequence is unchanged.
+REST API callers can opt into `usePrevalidatedAuthorization`. In that mode, issuance also skips the DNS precondition and requires no DNS provider. An order that is already ready proceeds to finalization; otherwise, the `CheckPrevalidatedAuthorizations` activity requires every authorization to be valid before polling for order readiness. Any other authorization state fails without challenge processing or DNS-01 fallback.
 
 Each DNS propagation check queries each distinct TXT record name once, ignoring differences in name casing, and verifies every expected challenge value against that response. Checks do not reuse responses across retries, so later attempts can observe newly propagated records.
 
@@ -61,7 +61,7 @@ The renewal flow:
 
 For certificates due for renewal, the evaluation activity includes the policy from the certificate it already fetched. Issuance uses this snapshot without reading the certificate again, so changes or deletion after evaluation are not rechecked before issuance starts. Evaluations that do not require renewal omit the policy. Older persisted evaluation results have no policy; the scheduler retains the separate policy retrieval activity for those histories to preserve their call sequence during replay.
 
-Automatic renewal failures put only that certificate into a retrying state. It waits six hours, then evaluates that certificate again.
+The scheduler handles failures independently for each certificate. See [Renewal retries](../guide/operations#renewal-retries) for the timing of issuance retries and reevaluation.
 
 ## State Storage
 
@@ -104,6 +104,7 @@ Acmebot stores internal metadata in the `Acmebot` certificate tag as JSON. The m
 - ACME endpoint host.
 - DNS provider name.
 - Optional DNS alias.
+- Optional per-certificate ACME profile. An unset profile allows the deployment default to apply on renewal.
 - Whether issuance uses prevalidated authorization, restored for manual and automatic renewal (defaults to false for older certificates).
 - ACME certificate identifier used for renewal information.
 
