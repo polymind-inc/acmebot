@@ -76,6 +76,47 @@ public sealed class CertificateExtensionsTests
     }
 
     [Fact]
+    public void SetAuthorizationSettings_WithLegacyMergeInput_PreservesPersistedDnsSettings()
+    {
+        var tags = new Dictionary<string, string>
+        {
+            ["Issuer"] = "Acmebot",
+            ["Endpoint"] = s_endpoint.AbsoluteUri,
+            ["DnsProvider"] = "Azure DNS",
+            ["DnsAlias"] = "validation.example.net",
+            ["team"] = "operations"
+        };
+
+        tags.SetAuthorizationSettings(false, null, null);
+        tags.SetCertificateId("renewed-id");
+        var policy = CreateCertificate(tags).ToCertificatePolicyItem();
+
+        Assert.Equal("Azure DNS", policy.DnsProviderName);
+        Assert.Equal("validation.example.net", policy.DnsAlias);
+        Assert.Equal("operations", policy.Tags!["team"]);
+        Assert.Equal("renewed-id", policy.CertificateId);
+        Assert.False(policy.UsePrevalidatedAuthorization);
+    }
+
+    [Fact]
+    public void SetAuthorizationSettings_WithExplicitEmptyProvider_ClearsPreviousDnsSettings()
+    {
+        var tags = new Dictionary<string, string>
+        {
+            ["Acmebot"] = """{"dnsProvider":"Azure DNS","dnsAlias":"validation.example.net","profile":"tlsserver","certificateId":"old-id"}"""
+        };
+
+        tags.SetAuthorizationSettings(true, "", null);
+        var policy = CreateCertificate(tags).ToCertificatePolicyItem();
+
+        Assert.True(policy.UsePrevalidatedAuthorization);
+        Assert.Empty(policy.DnsProviderName);
+        Assert.Equal("", policy.DnsAlias);
+        Assert.Equal("tlsserver", policy.Profile);
+        Assert.Equal("old-id", policy.CertificateId);
+    }
+
+    [Fact]
     public void IsIssuedByAcmebot_WithMetadataTag_ReturnsTrue()
     {
         var properties = CreateCertificateProperties(("Acmebot", """{"endpoint":"acme-v02.api.letsencrypt.org"}"""));

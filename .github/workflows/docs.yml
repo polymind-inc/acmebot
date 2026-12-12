@@ -31,10 +31,8 @@ jobs:
           cache-dependency-path: docs/package-lock.json
 
       - name: Build docs
-        working-directory: ./docs
-        run: |
-          npm ci
-          npm run build
+        shell: pwsh
+        run: ./eng/validate.ps1 -Scope Docs
 
       - name: Configure GitHub Pages
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
