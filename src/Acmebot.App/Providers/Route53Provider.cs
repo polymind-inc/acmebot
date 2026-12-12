@@ -11,9 +11,19 @@ using Azure.Core;
 
 namespace Acmebot.App.Providers;
 
-public class Route53Provider(Route53Options options, string audience, TokenCredential tokenCredential) : IDnsProvider
+public class Route53Provider : IDnsProvider
 {
-    private readonly AmazonRoute53Client _amazonRoute53Client = CreateClient(options, audience, tokenCredential);
+    private readonly AmazonRoute53Client _amazonRoute53Client;
+
+    public Route53Provider(Route53Options options, string audience, TokenCredential tokenCredential)
+        : this(CreateClient(options, audience, tokenCredential))
+    {
+    }
+
+    internal Route53Provider(AmazonRoute53Client client)
+    {
+        _amazonRoute53Client = client;
+    }
 
     public string Name => "Amazon Route 53";
 
@@ -77,7 +87,7 @@ public class Route53Provider(Route53Options options, string audience, TokenCrede
         }
 
         var changes = listResponse.ResourceRecordSets
-                                  .Where(x => x.Name == recordName && x.Type == RRType.TXT)
+                                  .Where(x => x.Type == RRType.TXT && string.Equals(x.Name, recordName, StringComparison.OrdinalIgnoreCase))
                                   .Select(x => new Change { Action = ChangeAction.DELETE, ResourceRecordSet = x })
                                   .ToList();
 
