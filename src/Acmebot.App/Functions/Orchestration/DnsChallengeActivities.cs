@@ -129,7 +129,7 @@ public partial class DnsChallengeActivities(
 
         try
         {
-            foreach (var lookup in challengeResults.ToLookup(x => x.DnsRecordName))
+            foreach (var lookup in challengeResults.ToLookup(x => x.DnsRecordName, StringComparer.OrdinalIgnoreCase))
             {
                 var dnsRecordName = lookup.Key;
 
@@ -240,7 +240,7 @@ public partial class DnsChallengeActivities(
 
         var provider = dnsZoneQueryService.GetProvider(dnsProviderName);
 
-        foreach (var lookup in challengeResults.ToLookup(x => x.DnsRecordName))
+        foreach (var lookup in challengeResults.ToLookup(x => x.DnsRecordName, StringComparer.OrdinalIgnoreCase))
         {
             var dnsRecordName = lookup.Key;
 

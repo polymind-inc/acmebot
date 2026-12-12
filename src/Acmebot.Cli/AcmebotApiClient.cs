@@ -78,6 +78,7 @@ internal sealed class AcmebotApiClient(HttpClient httpClient, Uri endpoint, Toke
                 }
 
                 await EnsureSuccessAsync(response, linkedTokenSource.Token);
+                throw new AcmebotApiException(response.StatusCode, "Unexpected operation status. Expected 200 or 202.");
             }
         }
         catch (OperationCanceledException) when (timeoutTokenSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

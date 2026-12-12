@@ -90,7 +90,7 @@ Custom tags are written to the Key Vault certificate. The `Acmebot` tag is reser
 
 Manual renewal reuses the existing Key Vault certificate policy and starts a new issuance orchestration. Use it to rotate a certificate before its scheduled renewal window. Renew is available only for certificates managed by Acmebot.
 
-The daily `RenewCertificates` timer ensures a renewal scheduler is running for each eligible certificate. Each scheduler wakes independently at its next check time. Certificates with ACME Renewal Information (ARI) renew at a selected time within the CA's suggested window, with earlier ARI refreshes based on `Retry-After`; certificates without renewal information use the configured fallback threshold. See [Operations](./operations#scheduled-renewal) for the scheduling details.
+Each certificate has its own next check time. A check may refresh the renewal schedule before the certificate is due. See [Scheduled renewal](./operations#scheduled-renewal) for timing and retries.
 
 ## Revoke a Certificate
 

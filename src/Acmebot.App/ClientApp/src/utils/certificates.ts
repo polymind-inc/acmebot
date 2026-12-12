@@ -5,7 +5,6 @@ import type { CertificateCategory, CertificateItem, CertificateStatusKind, DnsZo
 export interface CertificateStatus {
   kind: CertificateStatusKind;
   label: string;
-  remainingDays: number;
 }
 
 export function displayDnsName(value: string): string {
@@ -49,41 +48,38 @@ export function isShortLived(certificate: CertificateItem): boolean {
   return getValidityDays(certificate) <= 10;
 }
 
-export function getRemainingDays(certificate: CertificateItem): number {
-  const expiresOn = new Date(certificate.expiresOn).getTime();
-
-  return Math.ceil((expiresOn - Date.now()) / 86_400_000);
-}
-
 export function getCertificateStatus(certificate: CertificateItem): CertificateStatus {
   const createdOn = new Date(certificate.createdOn).getTime();
   const expiresOn = new Date(certificate.expiresOn).getTime();
   const diff = expiresOn - Date.now();
   const validity = expiresOn - createdOn;
-  const remainingDays = Math.round(diff / 86_400_000);
-  const remainingHours = Math.round(diff / 3_600_000);
 
   if (!certificate.enabled) {
-    return { kind: 'disabled', label: 'Disabled', remainingDays };
+    return { kind: 'disabled', label: 'Disabled' };
   }
 
   if (diff <= 0) {
-    return { kind: 'expired', label: 'Expired', remainingDays };
+    return { kind: 'expired', label: 'Expired' };
   }
 
   const kind = validity > 0 && diff < validity * 0.2 ? 'warning' : 'valid';
 
   if (isShortLived(certificate)) {
-    if (remainingHours < 24) {
-      return { kind, label: `${remainingHours}h remaining`, remainingDays };
+    const remainingHours = Math.floor(diff / 3_600_000);
+    if (remainingHours === 0) {
+      return { kind, label: '<1h remaining' };
     }
 
-    const days = Math.floor(diff / 86_400_000);
-    const hours = Math.floor((diff % 86_400_000) / 3_600_000);
-    return { kind, label: `${days}d ${hours}h remaining`, remainingDays };
+    if (remainingHours < 24) {
+      return { kind, label: `${remainingHours}h remaining` };
+    }
+
+    const days = Math.floor(remainingHours / 24);
+    const hours = remainingHours % 24;
+    return { kind, label: `${days}d ${hours}h remaining` };
   }
 
-  return { kind, label: `${remainingDays} days`, remainingDays };
+  return { kind, label: `${Math.round(diff / 86_400_000)} days` };
 }
 
 export function formatDate(value?: string | null): string {

@@ -41,37 +41,25 @@ function getProblemMessage(status: number, body: unknown): string {
   return problem?.detail ?? problem?.output ?? problem?.title ?? `HTTP Response ${status} Error`;
 }
 
-async function requestJson<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
-  const response = await fetch(input, {
-    headers: {
-      Accept: 'application/json',
-      ...init?.headers,
-    },
-    ...init,
-  });
-  const body = await parseResponseBody(response);
-
+async function request(input: string, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set('Accept', 'application/json');
+  const response = await fetch(input, { ...init, headers });
   if (!response.ok) {
+    const body = await parseResponseBody(response);
     throw new ApiError(getProblemMessage(response.status, body), response.status, body as ProblemDetails);
   }
 
-  return body as T;
+  return response;
 }
 
-async function startOperation(input: RequestInfo | URL, init?: RequestInit): Promise<string> {
-  const response = await fetch(input, {
-    headers: {
-      Accept: 'application/json',
-      ...init?.headers,
-    },
-    ...init,
-  });
-  const body = await parseResponseBody(response);
+async function requestJson<T>(input: string, init?: RequestInit): Promise<T> {
+  const response = await request(input, init);
+  return await parseResponseBody(response) as T;
+}
 
-  if (!response.ok) {
-    throw new ApiError(getProblemMessage(response.status, body), response.status, body as ProblemDetails);
-  }
-
+async function startOperation(input: string, init: RequestInit): Promise<string> {
+  const response = await request(input, init);
   const location = response.headers.get('location');
 
   if (!location) {
@@ -85,15 +73,14 @@ async function pollOperation(location: string): Promise<void> {
   while (true) {
     await new Promise((resolve) => window.setTimeout(resolve, 3000));
 
-    const response = await fetch(location, { headers: { Accept: 'application/json' } });
-    const body = await parseResponseBody(response);
+    const response = await request(location);
 
     if (response.status === 200) {
       return;
     }
 
     if (response.status !== 202) {
-      throw new ApiError(getProblemMessage(response.status, body), response.status, body as ProblemDetails);
+      throw new ApiError('Unexpected operation status. Expected 200 or 202.', response.status);
     }
   }
 }
@@ -198,13 +185,5 @@ export function isUnmanagedCertificateConflict(error: unknown): boolean {
 }
 
 export function formatApiError(error: unknown): string {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return 'An unexpected error occurred.';
+  return error instanceof Error ? error.message : 'An unexpected error occurred.';
 }

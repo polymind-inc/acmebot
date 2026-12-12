@@ -32,7 +32,15 @@ For example, a 90-day certificate is renewed when about 27 days remain. Use a la
 
 No separate pre-processing delay is added before due certificates are renewed.
 
-If automatic renewal fails, that certificate records a retrying state and checks again after six hours.
+### Renewal retries
+
+| Stage | What happens |
+| --- | --- |
+| DNS propagation and ACME order polling | Each check can make up to 12 attempts with [increasing delays](./troubleshooting). |
+| Automatic issuance | If the CA reports only DNS validation problems, the scheduler can retry issuance once after three hours. |
+| Renewal evaluation | If evaluation fails or issuance still fails after any applicable retry, the scheduler marks that certificate as `Retrying` and evaluates it again after six hours. |
+
+Other certificates keep their own schedules.
 
 ## Durable Functions History
 

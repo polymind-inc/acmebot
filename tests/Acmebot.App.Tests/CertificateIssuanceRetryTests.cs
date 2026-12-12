@@ -10,7 +10,7 @@ namespace Acmebot.App.Tests;
 public sealed class CertificateIssuanceRetryTests
 {
     [Fact]
-    public async Task Polling_WhenReadyAfterOneMinute_CompletesSuccessfully()
+    public async Task Polling_WhenReadyAfterTwoMinutes_CompletesSuccessfully()
     {
         var context = new TimerContext();
         var attempts = 0;

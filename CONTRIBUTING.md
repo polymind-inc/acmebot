@@ -88,6 +88,13 @@ compares temporary builds with all three JSON files without overwriting them.
 
 These commands match the checks in the [CI](.github/workflows/ci.yml) and [Docs](.github/workflows/docs.yml) workflows.
 
+## Code Comments
+
+- Explain non-obvious constraints, compatibility requirements, and design choices.
+- Avoid repeating method names, control flow, or values already asserted by tests.
+- Keep regression cases in tests and cross-cutting constraints in [behavioral constraints](eng/invariants.md).
+- Prefer English for new comments.
+
 ## Pull Request Guidelines
 
 - Keep pull requests focused on a single change.

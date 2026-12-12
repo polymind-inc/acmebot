@@ -63,8 +63,6 @@ public partial class CertificateRenewalSchedulerOrchestrator
             }
             catch (Exception ex)
             {
-                // Any other policy retrieval failure (e.g. transient Key Vault or network errors) should fall back
-                // to the same retry path as a failed renewal rather than failing the orchestration outright.
                 await ScheduleRenewalRetryAsync(context, certificateName, logger, ex);
                 return;
             }

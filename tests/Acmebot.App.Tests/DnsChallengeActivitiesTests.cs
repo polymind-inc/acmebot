@@ -1,10 +1,8 @@
-﻿using System.Buffers.Text;
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
 using Acmebot.Acme;
-using Acmebot.Acme.Models;
 using Acmebot.App.Acme;
 using Acmebot.App.Functions.Orchestration;
 using Acmebot.App.Models;
@@ -503,6 +501,53 @@ public sealed class DnsChallengeActivitiesTests
         Assert.Empty(otherProvider.Deleted);
     }
 
+    [Theory]
+    [InlineData("DNS Made Easy")]
+    [InlineData("TransIP DNS")]
+    public async Task Cleanup_LegacyMixedCaseChallenges_DeletesOnlyMatchingTxtRecord(string providerName)
+    {
+        using var handler = new CleanupHandler();
+        IDnsProvider provider = providerName switch
+        {
+            "DNS Made Easy" => new DnsMadeEasyProvider(new DnsMadeEasyOptions { ApiKey = "test", SecretKey = "test" }, handler),
+            "TransIP DNS" => new TransIpProvider(handler),
+            _ => throw new ArgumentOutOfRangeException(nameof(providerName))
+        };
+        using var disposable = provider as IDisposable;
+        using var httpClient = new HttpClient(new AuthorizationHandler());
+        using var factory = CreateFactory(httpClient);
+        var activities = CreateActivities(factory, provider);
+        var challenges = new[]
+        {
+            CreateChallenge("_acme-challenge.WWW.example.com", "first"),
+            CreateChallenge("_acme-challenge.www.example.com", "second")
+        };
+        var zones = new[] { new DnsZone { Id = "42", Name = "example.com" } };
+
+        await activities.CleanupDnsChallenge(RoundTrip((providerName, challenges, zones)), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, handler.ListCount);
+        Assert.Equal(1, handler.DeleteCount);
+    }
+
+    [Fact]
+    public async Task Authorization_AndCleanup_GroupRecordNamesIgnoringCase()
+    {
+        using var handler = new AuthorizationHandler { IdentifierValues = new() { [2] = "EXAMPLE.COM" } };
+        using var httpClient = new HttpClient(handler);
+        using var factory = CreateFactory(httpClient);
+        var provider = new RecordingProvider();
+        var activities = CreateActivities(factory, provider);
+        var zones = await activities.Dns01Precondition(CreatePolicy(["example.com", "*.example.com"]));
+        var token = TestContext.Current.CancellationToken;
+
+        var (challenges, _) = await activities.Dns01Authorization((provider.Name, null, [AuthorizationUrl(1), AuthorizationUrl(2)], zones), token);
+        await activities.CleanupDnsChallenge((provider.Name, challenges, zones), token);
+
+        Assert.Equal(challenges.Select(x => x.DnsRecordValue), Assert.Single(provider.Created).Values);
+        Assert.Equal(2, provider.Deleted.Count);
+    }
+
     [Fact]
     public async Task Authorization_WithMixedStatuses_WritesOnlyPendingChallenges()
     {
@@ -999,22 +1044,50 @@ public sealed class DnsChallengeActivitiesTests
         public DnsQuerySettings Settings => throw new NotSupportedException();
     }
 
-    private sealed class ExistingAccountStore : IAcmeStateStore
+    private sealed class CleanupHandler : HttpMessageHandler
     {
-        private readonly AccountKey _key = AccountKey.CreateDefault();
-        public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
-        {
-            object state = path == "account_key.json" ? _key : new AccountDetails
-            {
-                Kid = new Uri("https://acme.example/account/1"),
-                Payload = new AcmeAccountResource { Status = AcmeAccountStatuses.Valid }
-            };
-            return Task.FromResult((TState?)state);
-        }
+        public int ListCount { get; private set; }
+        public int DeleteCount { get; private set; }
 
-        public Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Get)
+            {
+                ListCount++;
+                var records = new[]
+                {
+                    new { id = 1, name = "_acme-challenge.www", type = "TXT", content = "token" },
+                    new { id = 2, name = "_acme-challenge.www", type = "A", content = "192.0.2.1" },
+                    new { id = 3, name = "_acme-challenge.other", type = "TXT", content = "other" }
+                };
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = path switch
+                    {
+                        "/V2.0/dns/managed/42/records" => JsonContent.Create(new { data = records, totalPages = 1 }),
+                        "/v6/domains/example.com/dns" => JsonContent.Create(new { dnsEntries = records }),
+                        _ => throw new InvalidOperationException(path)
+                    }
+                };
+            }
+
+            Assert.Equal(HttpMethod.Delete, request.Method);
+            if (path == "/v6/domains/example.com/dns")
+            {
+                var body = await request.Content!.ReadFromJsonAsync<TransIpProvider.DnsEntryRequest>(cancellationToken);
+                Assert.Equal("_acme-challenge.www", body!.DnsEntry!.Name);
+                Assert.Equal("TXT", body.DnsEntry.Type);
+                Assert.Equal("token", body.DnsEntry.Content);
+            }
+            else
+            {
+                Assert.Equal("/V2.0/dns/managed/42/records/1", path);
+            }
+
+            DeleteCount++;
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
     }
 
     private sealed class AuthorizationHandler : HttpMessageHandler
@@ -1027,18 +1100,10 @@ public sealed class DnsChallengeActivitiesTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             RequestCount++;
-            var response = new HttpResponseMessage(HttpStatusCode.OK);
-            response.Headers.Add("Replay-Nonce", Base64Url.EncodeToString(Guid.NewGuid().ToByteArray()));
+            var response = AcmeTestResponses.Create(request);
             switch (request.RequestUri!.AbsolutePath)
             {
                 case "/directory":
-                    response.Content = JsonContent.Create(new
-                    {
-                        newNonce = "https://acme.example/nonce",
-                        newAccount = "https://acme.example/account",
-                        newOrder = "https://acme.example/order"
-                    });
-                    break;
                 case "/nonce":
                     break;
                 default:

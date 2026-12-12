@@ -6,13 +6,7 @@ description: "Frequently asked questions about Acmebot: ARI-aware automatic rene
 
 ## How does automatic renewal work?
 
-The `RenewCertificates` timer runs daily and ensures a renewal scheduler is running for each enabled managed certificate for the configured endpoint. Each scheduler keeps its own renewal state and wakes at its next check time independently of the daily timer.
-
-When ACME Renewal Information (ARI) is available, Acmebot selects a renewal time within the CA's suggested window and renews when that time is reached. It refreshes ARI before then when the refresh interval based on `Retry-After` is earlier. See [Operations](./operations#scheduled-renewal) for the interval bounds and default. Otherwise, that certificate falls back to the configured lifetime threshold and renews when the remaining certificate lifetime is no more than `Acmebot__RenewBeforeExpiry` percent (default 30):
-
-```text
-Acmebot__RenewBeforeExpiry=30
-```
+Acmebot checks daily for eligible certificates. Each certificate follows its own renewal schedule based on ACME Renewal Information (ARI) or the configured lifetime threshold. See [Scheduled renewal](./operations#scheduled-renewal) for the default threshold and how to change it.
 
 Azure Functions timer schedules run in UTC unless the hosting plan supports `WEBSITE_TIME_ZONE`.
 

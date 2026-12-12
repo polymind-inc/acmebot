@@ -8,8 +8,7 @@ import type { AccountInfo, CertificateItem, CertificatePolicyItem, CertificateRe
 import AccountDrawer from '@/components/AccountDrawer.vue';
 import AddCertificateDialog from '@/components/AddCertificateDialog.vue';
 import CertificateTable from '@/components/CertificateTable.vue';
-import ConfirmReplaceDialog from '@/components/ConfirmReplaceDialog.vue';
-import ConfirmRevokeDialog from '@/components/ConfirmRevokeDialog.vue';
+import ConfirmCertificateDialog from '@/components/ConfirmCertificateDialog.vue';
 import ConfigurationDrawer from '@/components/ConfigurationDrawer.vue';
 import DetailsDrawer from '@/components/DetailsDrawer.vue';
 import OperationOverlay from '@/components/OperationOverlay.vue';
@@ -598,7 +597,8 @@ async function confirmRevokeCertificate(): Promise<void> {
       @copy="handleCopy"
     />
 
-    <ConfirmRevokeDialog
+    <ConfirmCertificateDialog
+      action="revoke"
       :open="pendingRevokeCertificate !== null"
       :certificate-name="pendingRevokeCertificate?.name ?? ''"
       :busy="detailsBusy || operation.active"
@@ -606,7 +606,8 @@ async function confirmRevokeCertificate(): Promise<void> {
       @confirm="confirmRevokeCertificate"
     />
 
-    <ConfirmReplaceDialog
+    <ConfirmCertificateDialog
+      action="replace"
       :open="pendingReplacePolicy !== null"
       :certificate-name="pendingReplacePolicy?.certificateName ?? ''"
       :busy="operation.active"

@@ -21,7 +21,15 @@ public class TransIpProvider : IDnsProvider, IDisposable
         var keyUri = new Uri(new Uri(acmeOptions.VaultBaseUrl), $"/keys/{options.PrivateKeyName}");
         var cryptoClient = new CryptographyClient(keyUri, credential);
 
-        _transIpClient = new TransIpClient(options.CustomerName, cryptoClient);
+        _transIpClient = new TransIpClient(new TransIpSignHandler(options.CustomerName, cryptoClient)
+        {
+            InnerHandler = new HttpClientHandler()
+        });
+    }
+
+    internal TransIpProvider(HttpMessageHandler handler)
+    {
+        _transIpClient = new TransIpClient(handler);
     }
 
     private readonly TransIpClient _transIpClient;
@@ -57,7 +65,7 @@ public class TransIpProvider : IDnsProvider, IDisposable
     {
         var records = await _transIpClient.ListRecordsAsync(zone.Name, cancellationToken);
 
-        var recordsToDelete = records.Where(x => x.Name == relativeRecordName && x.Type == "TXT");
+        var recordsToDelete = records.Where(x => x.Type == "TXT" && string.Equals(x.Name, relativeRecordName, StringComparison.OrdinalIgnoreCase));
 
         foreach (var record in recordsToDelete)
         {
@@ -86,19 +94,9 @@ public class TransIpProvider : IDnsProvider, IDisposable
         }
     }
 
-    private sealed class TransIpClient : IDisposable
+    private sealed class TransIpClient(HttpMessageHandler handler) : IDisposable
     {
-        public TransIpClient(string customerName, CryptographyClient cryptoClient)
-        {
-            var handler = new TransIpSignHandler(customerName, cryptoClient)
-            {
-                InnerHandler = new HttpClientHandler()
-            };
-
-            _httpClient = DnsProviderHttpClient.Create("https://api.transip.nl/v6/", handler);
-        }
-
-        private readonly HttpClient _httpClient;
+        private readonly HttpClient _httpClient = DnsProviderHttpClient.Create("https://api.transip.nl/v6/", handler);
 
         public void Dispose() => _httpClient.Dispose();
 
