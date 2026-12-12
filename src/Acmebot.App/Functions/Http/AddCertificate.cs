@@ -66,7 +66,6 @@ public partial class AddCertificate(
         // opt-in along for FinalizeOrder to recheck. Only the query parameter may grant it, never the request body.
         certificatePolicyItem.ReplaceExisting = replaceExisting;
 
-        // Function input comes from the request content.
         var instanceId = await starter.ScheduleNewOrchestrationInstanceAsync(nameof(CertificateIssuanceOrchestrator.IssueCertificate), certificatePolicyItem);
 
         LogOrchestrationStarted(logger, certificatePolicyItem.CertificateName, instanceId);

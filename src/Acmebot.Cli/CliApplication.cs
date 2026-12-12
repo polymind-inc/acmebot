@@ -314,17 +314,7 @@ internal static class CliApplication
                 ex.ProblemDetails);
         }
 
-        var operationInstanceId = GetOperationInstanceId(operationLocation);
-        var wait = ShouldWait(commandLine);
-
-        if (wait)
-        {
-            await client.WaitForOperationAsync(operationLocation, options.PollInterval, options.Timeout, error, cancellationToken);
-        }
-
-        await OutputFormatter.WriteOperationResultAsync(output, operationInstanceId, wait, options.OutputFormat, cancellationToken);
-
-        return ExitCodes.Success;
+        return await WriteOperationAsync(operationLocation, ShouldWait(commandLine), options, client, output, error, cancellationToken);
     }
 
     private static async Task<int> RenewCertificateAsync(
@@ -338,8 +328,14 @@ internal static class CliApplication
     {
         var certificateName = GetSingleArgument(commandLine, commandOffset, "certificate name");
         var operationLocation = await client.RenewCertificateAsync(certificateName, cancellationToken);
+        return await WriteOperationAsync(operationLocation, ShouldWait(commandLine), options, client, output, error, cancellationToken);
+    }
+
+    private static async Task<int> WriteOperationAsync(
+        Uri operationLocation, bool wait, CliOptions options, AcmebotApiClient client,
+        TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
         var operationInstanceId = GetOperationInstanceId(operationLocation);
-        var wait = ShouldWait(commandLine);
 
         if (wait)
         {

@@ -1,5 +1,4 @@
 ﻿using System.Buffers.Text;
-using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -26,6 +25,8 @@ namespace Acmebot.App.Tests;
 public sealed class CertificateMergeTests
 {
     [Theory]
+    [InlineData(false, false, "Azure DNS", null, "Azure DNS", null, 6, "shortlived")]
+    [InlineData(false, false, "Azure DNS", null, "Azure DNS", null, 6, null)]
     [InlineData(true, false, "", null, "Azure DNS", "validation.example.net", 5)]
     [InlineData(false, true, "Azure DNS", "old.example.net", "", null, 5)]
     [InlineData(false, false, "Azure DNS", "old.example.net", "Custom DNS", "new.example.net", 5)]
@@ -35,7 +36,7 @@ public sealed class CertificateMergeTests
     [InlineData(false, null, "Azure DNS", "old.example.net", "Custom DNS", null, 2)]
     [InlineData(true, null, "", null, "Azure DNS", "validation.example.net", 2)]
     public async Task MergeCertificate_AfterReusingPendingOperation_PersistsRequestedSettingsOrPreservesLegacySettings(
-        bool savedMode, bool? requestedMode, string savedProvider, string? savedAlias, string requestedProvider, string? requestedAlias, int inputVersion)
+        bool savedMode, bool? requestedMode, string savedProvider, string? savedAlias, string requestedProvider, string? requestedAlias, int inputVersion, string? requestedProfile = null)
     {
         using var key = RSA.Create(2048);
         var request = new CertificateRequest("CN=example.com", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -78,6 +79,7 @@ public sealed class CertificateMergeTests
         policy.UsePrevalidatedAuthorization = requestedMode ?? savedMode;
         policy.DnsProviderName = requestedProvider;
         policy.DnsAlias = requestedAlias;
+        policy.Profile = requestedProfile;
         var order = new OrderDetails
         {
             OrderUrl = new Uri("https://acme.example/order/1"),
@@ -86,22 +88,22 @@ public sealed class CertificateMergeTests
 
         var finalized = await activities.FinalizeOrder((policy, order));
         var jsonOptions = new JsonSerializerOptions { IncludeFields = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        // Cover both earlier durable input formats as well as the current DNS settings snapshot.
         var inputJson = inputVersion switch
         {
             2 => JsonSerializer.Serialize((policy.CertificateName, finalized), jsonOptions),
             3 => JsonSerializer.Serialize((policy.CertificateName, finalized, requestedMode), jsonOptions),
+            6 => JsonSerializer.Serialize((policy.CertificateName, finalized, requestedMode, requestedProvider, requestedAlias, requestedProfile ?? ""), jsonOptions),
             _ => JsonSerializer.Serialize((policy.CertificateName, finalized, requestedMode, requestedProvider, requestedAlias), jsonOptions)
         };
-        var input = JsonSerializer.Deserialize<(string, OrderDetails, bool?, string?, string?)>(inputJson, jsonOptions);
+        var input = JsonSerializer.Deserialize<(string, OrderDetails, bool?, string?, string?, string?)>(inputJson, jsonOptions);
         var result = await activities.MergeCertificate(input);
 
         Assert.Equal(1, vaultClient.ReusedOperationCount);
         Assert.Equal(1, vaultClient.MergeCount);
         Assert.Equal(1, vaultClient.UpdateCount);
         Assert.Equal(requestedMode ?? savedMode, result.UsePrevalidatedAuthorization);
-        var expectedProvider = inputVersion == 5 ? requestedProvider : savedProvider;
-        var expectedAlias = (inputVersion == 5 ? requestedAlias : savedAlias) ?? "";
+        var expectedProvider = inputVersion >= 5 ? requestedProvider : savedProvider;
+        var expectedAlias = (inputVersion >= 5 ? requestedAlias : savedAlias) ?? "";
         Assert.Equal(expectedProvider, result.DnsProviderName);
         Assert.Equal(expectedAlias, result.DnsAlias);
         var renewalPolicy = storedCertificate.ToCertificatePolicyItem();
@@ -109,7 +111,7 @@ public sealed class CertificateMergeTests
         Assert.Equal(AcmeClient.CreateCertificateIdentifier(certificate), renewalPolicy.CertificateId);
         Assert.Equal(expectedProvider, renewalPolicy.DnsProviderName);
         Assert.Equal(expectedAlias, renewalPolicy.DnsAlias);
-        Assert.Equal("tlsserver", renewalPolicy.Profile);
+        Assert.Equal(inputVersion == 6 ? requestedProfile : "tlsserver", renewalPolicy.Profile);
         Assert.Equal("platform", renewalPolicy.Tags!["owner"]);
         Assert.True(storedCertificate.Properties.IsSameEndpoint(endpoint));
     }
@@ -152,41 +154,14 @@ public sealed class CertificateMergeTests
         public override CertificateOperationProperties Properties { get; } = CertificateModelFactory.CertificateOperationProperties(csr: csr);
     }
 
-    private sealed class ExistingAccountStore : IAcmeStateStore
-    {
-        private readonly AccountKey _key = AccountKey.CreateDefault();
-
-        public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
-        {
-            object state = path == "account_key.json" ? _key : new AccountDetails
-            {
-                Kid = new Uri("https://acme.example/account/1"),
-                Payload = new AcmeAccountResource { Status = AcmeAccountStatuses.Valid }
-            };
-            return Task.FromResult((TState?)state);
-        }
-
-        public Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
     private sealed class CertificateHandler(string pem, byte[] csr) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var response = new HttpResponseMessage(HttpStatusCode.OK);
-            response.Headers.Add("Replay-Nonce", Base64Url.EncodeToString(Guid.NewGuid().ToByteArray()));
+            var response = AcmeTestResponses.Create(request);
             switch (request.RequestUri!.AbsolutePath)
             {
                 case "/directory":
-                    response.Content = JsonContent.Create(new
-                    {
-                        newNonce = "https://acme.example/nonce",
-                        newAccount = "https://acme.example/account",
-                        newOrder = "https://acme.example/order"
-                    });
-                    break;
                 case "/nonce":
                     break;
                 case "/finalize/1":

@@ -49,7 +49,6 @@ public class AzureDnsProvider : IDnsProvider, IProtectedApexTxtProvider
     {
         relativeRecordName = ToAzureRelativeRecordName(relativeRecordName);
 
-        // TXT レコードに値をセットする
         var txtRecordData = new DnsTxtRecordData
         {
             TtlInSeconds = 60

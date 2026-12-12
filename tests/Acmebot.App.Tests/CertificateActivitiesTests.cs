@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Acmebot.Acme;
-using Acmebot.Acme.Models;
 using Acmebot.App.Acme;
 using Acmebot.App.Functions.Orchestration;
 using Acmebot.App.Options;
@@ -212,25 +211,6 @@ public sealed class CertificateActivitiesTests
                 ? Task.FromException<Response<KeyVaultCertificateWithPolicy>>(failure)
                 : Task.FromResult(Response.FromValue(certificate, null!));
         }
-    }
-
-    private sealed class ExistingAccountStore : IAcmeStateStore
-    {
-        private readonly AccountKey _key = AccountKey.CreateDefault();
-
-        public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
-        {
-            object state = path == "account_key.json" ? _key : new AccountDetails
-            {
-                Kid = new Uri("https://acme.example/account/1"),
-                Payload = new AcmeAccountResource { Status = AcmeAccountStatuses.Valid }
-            };
-            return Task.FromResult((TState?)state);
-        }
-
-        public Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class RenewalInfoHandler(string scenario) : HttpMessageHandler

@@ -30,11 +30,17 @@ public partial class GetOperation(IHttpContextAccessor httpContextAccessor, ILog
             return BadRequest();
         }
 
+        return GetResult(metadata, () => Url.RouteUrl($"{nameof(GetOperation)}_{nameof(HttpStart)}", new { instanceId }));
+    }
+
+    internal IActionResult GetResult(OrchestrationMetadata metadata, Func<string?> statusUrl)
+    {
         return metadata.RuntimeStatus switch
         {
             OrchestrationRuntimeStatus.Failed => Problem(metadata.FailureDetails?.ErrorMessage, type: metadata.FailureDetails?.ErrorType),
-            OrchestrationRuntimeStatus.Running or OrchestrationRuntimeStatus.Pending => Accepted(Url.RouteUrl($"{nameof(GetOperation)}_{nameof(HttpStart)}", new { instanceId }), null),
-            _ => Ok()
+            OrchestrationRuntimeStatus.Running or OrchestrationRuntimeStatus.Pending => Accepted(statusUrl(), null),
+            OrchestrationRuntimeStatus.Completed => Ok(),
+            _ => Problem($"Operation did not complete. Current status: {metadata.RuntimeStatus}.")
         };
     }
 

@@ -247,6 +247,23 @@ public sealed class AcmebotApiClientTests
     }
 
     [Fact]
+    public async Task WaitForOperationAsync_RejectsUnexpectedSuccessWithoutPollingAgain()
+    {
+        using var handler = new RecordingHandler();
+        using var httpClient = new HttpClient(handler);
+        using var client = CreateClient(httpClient);
+        handler.Enqueue(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
+        handler.Enqueue(_ => new HttpResponseMessage(HttpStatusCode.OK));
+
+        var error = await Assert.ThrowsAsync<AcmebotApiException>(() => client.WaitForOperationAsync(
+            new Uri("https://acmebot.example/api/operations/abc"), TimeSpan.FromSeconds(1),
+            TimeSpan.FromSeconds(5), TextWriter.Null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(HttpStatusCode.NoContent, error.StatusCode);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
     public async Task WaitForOperationAsync_WithTimeout_ThrowsTimeoutException()
     {
         using var handler = new RecordingHandler();

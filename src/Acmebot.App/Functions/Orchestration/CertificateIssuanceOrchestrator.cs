@@ -20,15 +20,12 @@ public partial class CertificateIssuanceOrchestrator
 
         try
         {
-            // 前提条件をチェック
             var zones = certificatePolicyItem.UsePrevalidatedAuthorization
                 ? Array.Empty<DnsZone>()
                 : await context.CallDns01PreconditionAsync(certificatePolicyItem);
 
-            // 新しく ACME Order を作成する (ARI で更新扱いにする場合は既存証明書の Certificate ID を replaces に指定)
             var orderDetails = await context.CallOrderAsync((certificatePolicyItem.DnsNames, certificatePolicyItem.CertificateId, certificatePolicyItem.Profile));
 
-            // 既に確認済みの場合は Challenge をスキップする
             if (orderDetails.Payload.Status != AcmeOrderStatuses.Ready)
             {
                 if (certificatePolicyItem.UsePrevalidatedAuthorization)
@@ -42,20 +39,21 @@ public partial class CertificateIssuanceOrchestrator
                 }
             }
 
-            // Key Vault で CSR を作成し Finalize を実行
             orderDetails = await context.CallFinalizeOrderAsync((certificatePolicyItem, orderDetails));
 
-            // Finalize の時点でステータスが valid の時点はスキップ
             if (orderDetails.Payload.Status != AcmeOrderStatuses.Valid)
             {
-                // Wait for the finalized order to become valid using bounded exponential backoff.
                 orderDetails = await context.CallCheckIsValidAsync(orderDetails, TaskOptions.FromRetryPolicy(PollingRetryPolicy));
             }
 
-            // 証明書をダウンロードし Key Vault に保存された秘密鍵とマージ
-            var certificate = await context.CallMergeCertificateAsync((certificatePolicyItem.CertificateName, orderDetails, (bool?)certificatePolicyItem.UsePrevalidatedAuthorization, certificatePolicyItem.DnsProviderName ?? "", certificatePolicyItem.DnsAlias));
+            var certificate = await context.CallMergeCertificateAsync((
+                certificatePolicyItem.CertificateName,
+                orderDetails,
+                (bool?)certificatePolicyItem.UsePrevalidatedAuthorization,
+                certificatePolicyItem.DnsProviderName ?? "",
+                certificatePolicyItem.DnsAlias,
+                certificatePolicyItem.Profile ?? ""));
 
-            // 証明書の更新が完了後に Webhook を送信する
             await context.CallSendCompletedEventAsync((certificate.Name, certificate.ExpiresOn, certificatePolicyItem.DnsNames));
 
             LogCertificateIssuanceCompleted(logger, certificate.Name, certificate.ExpiresOn);
@@ -108,7 +106,6 @@ public partial class CertificateIssuanceOrchestrator
     }
 
     // Allow slow DNS propagation and CA processing without increasing the number of queries.
-    // Twelve attempts wait for a total of 8 minutes 15 seconds, excluding activity execution time.
     internal static RetryPolicy PollingRetryPolicy { get; } = new(
         maxNumberOfAttempts: 12,
         firstRetryInterval: TimeSpan.FromSeconds(5),

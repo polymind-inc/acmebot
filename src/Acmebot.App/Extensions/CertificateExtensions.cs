@@ -107,7 +107,8 @@ internal static class CertificateExtensions
         return tags;
     }
 
-    public static void SetCertificateId(this IDictionary<string, string> tags, string certificateId)
+    public static void SetIssuanceMetadata(this IDictionary<string, string> tags, string certificateId,
+        bool? usePrevalidatedAuthorization = null, string? dnsProviderName = null, string? dnsAlias = null, string? profile = null)
     {
         ArgumentNullException.ThrowIfNull(tags);
         ArgumentException.ThrowIfNullOrEmpty(certificateId);
@@ -115,19 +116,14 @@ internal static class CertificateExtensions
         var metadata = tags.GetAcmebotMetadata() ?? new AcmebotCertificateMetadata();
 
         metadata.CertificateId = certificateId;
+        metadata.UsePrevalidatedAuthorization = usePrevalidatedAuthorization ?? metadata.UsePrevalidatedAuthorization;
 
-        tags[AcmebotTagKey] = JsonSerializer.Serialize(metadata, s_jsonOptions);
-    }
+        // Older Durable inputs omit settings (null). An explicit empty string clears a saved value.
+        if (profile is not null)
+        {
+            metadata.Profile = string.IsNullOrWhiteSpace(profile) ? null : profile.Trim();
+        }
 
-    public static void SetAuthorizationSettings(this IDictionary<string, string> tags, bool usePrevalidatedAuthorization, string? dnsProviderName, string? dnsAlias)
-    {
-        ArgumentNullException.ThrowIfNull(tags);
-
-        var metadata = tags.GetAcmebotMetadata() ?? new AcmebotCertificateMetadata();
-
-        metadata.UsePrevalidatedAuthorization = usePrevalidatedAuthorization;
-
-        // A missing provider means a legacy merge input, while an empty provider deliberately clears it.
         if (dnsProviderName is not null)
         {
             metadata.DnsProvider = dnsProviderName;
@@ -148,7 +144,6 @@ internal static class CertificateExtensions
 
     private const string AcmebotTagKey = "Acmebot";
 
-    // Legacy tag keys (kept for backward compatibility when reading existing certificates)
     private const string LegacyIssuerKey = "Issuer";
     private const string LegacyEndpointKey = "Endpoint";
     private const string LegacyDnsProviderKey = "DnsProvider";
@@ -171,7 +166,7 @@ internal static class CertificateExtensions
             }
             catch (JsonException)
             {
-                // Fall through to legacy tag parsing
+                // Malformed JSON can coexist with usable legacy tags.
             }
         }
 
@@ -221,7 +216,7 @@ internal static class CertificateExtensions
         public string? DnsAlias { get; set; }
 
         [JsonPropertyName("profile")]
-        public string? Profile { get; init; }
+        public string? Profile { get; set; }
 
         [JsonPropertyName("certificateId")]
         public string? CertificateId { get; set; }

@@ -28,9 +28,7 @@ public partial class DnsZoneQueryService(IEnumerable<IDnsProvider> dnsProviders,
             }
             catch (Exception ex)
             {
-                // A provider outage must not hide the zones of the other providers, but the failure
-                // still has to be recorded. Otherwise an expired credential is indistinguishable from
-                // a provider that genuinely hosts no zones.
+                // Keep other providers available and make this outage visible to operators.
                 LogDnsZoneListingFailed(logger, ex, dnsProvider.Name);
 
                 return new DnsZoneGroup
@@ -51,9 +49,7 @@ public partial class DnsZoneQueryService(IEnumerable<IDnsProvider> dnsProviders,
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dnsProviderName);
 
-        // Returning an empty zone list for an unknown provider would surface downstream as a misleading
-        // "no DNS zone was found for <domain>" error, which sends operators looking at their DNS zones
-        // instead of at the provider configuration that was renamed or removed.
+        // Distinguish missing provider configuration from a missing zone.
         return dnsProviders.FirstOrDefault(x => x.Name == dnsProviderName)
             ?? throw new PreconditionException($"The DNS provider '{dnsProviderName}' is not configured. Configured DNS providers: {FormatConfiguredProviderNames()}.");
     }

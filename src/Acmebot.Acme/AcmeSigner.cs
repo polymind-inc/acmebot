@@ -137,8 +137,6 @@ public sealed class AcmeSigner : IDisposable
 
     public void Dispose()
     {
-        // Hold the same lock as the key operations so disposal cannot race with an in-progress
-        // SignData/ExportJsonWebKey call and dispose the key out from under it.
         lock (_syncRoot)
         {
             if (_disposed)

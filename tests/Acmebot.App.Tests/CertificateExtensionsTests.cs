@@ -23,7 +23,7 @@ public sealed class CertificateExtensionsTests
         policy.DnsProviderName = "";
         var tags = policy.ToCertificateTags(s_endpoint);
 
-        tags.SetCertificateId("certificate-id");
+        tags.SetIssuanceMetadata("certificate-id");
 
         using var metadata = JsonDocument.Parse(tags["Acmebot"]);
         Assert.Equal(usePrevalidatedAuthorization, metadata.RootElement.TryGetProperty("usePrevalidatedAuthorization", out _));
@@ -76,7 +76,7 @@ public sealed class CertificateExtensionsTests
     }
 
     [Fact]
-    public void SetAuthorizationSettings_WithLegacyMergeInput_PreservesPersistedDnsSettings()
+    public void SetIssuanceMetadata_WithLegacyMergeInput_PreservesPersistedDnsSettings()
     {
         var tags = new Dictionary<string, string>
         {
@@ -87,8 +87,7 @@ public sealed class CertificateExtensionsTests
             ["team"] = "operations"
         };
 
-        tags.SetAuthorizationSettings(false, null, null);
-        tags.SetCertificateId("renewed-id");
+        tags.SetIssuanceMetadata("renewed-id", false);
         var policy = CreateCertificate(tags).ToCertificatePolicyItem();
 
         Assert.Equal("Azure DNS", policy.DnsProviderName);
@@ -99,14 +98,14 @@ public sealed class CertificateExtensionsTests
     }
 
     [Fact]
-    public void SetAuthorizationSettings_WithExplicitEmptyProvider_ClearsPreviousDnsSettings()
+    public void SetIssuanceMetadata_WithExplicitEmptyProvider_ClearsPreviousDnsSettings()
     {
         var tags = new Dictionary<string, string>
         {
             ["Acmebot"] = """{"dnsProvider":"Azure DNS","dnsAlias":"validation.example.net","profile":"tlsserver","certificateId":"old-id"}"""
         };
 
-        tags.SetAuthorizationSettings(true, "", null);
+        tags.SetIssuanceMetadata("old-id", true, "", null);
         var policy = CreateCertificate(tags).ToCertificatePolicyItem();
 
         Assert.True(policy.UsePrevalidatedAuthorization);
@@ -173,14 +172,14 @@ public sealed class CertificateExtensionsTests
     }
 
     [Fact]
-    public void SetCertificateId_WithExistingMetadata_PreservesEndpointAndDnsProvider()
+    public void SetIssuanceMetadata_WithExistingMetadata_PreservesEndpointAndDnsProvider()
     {
         var tags = new Dictionary<string, string>
         {
             ["Acmebot"] = """{"endpoint":"acme-v02.api.letsencrypt.org","dnsProvider":"Azure DNS"}"""
         };
 
-        tags.SetCertificateId("cert-id");
+        tags.SetIssuanceMetadata("cert-id");
 
         var properties = CreateCertificateProperties(tags.Select(x => (x.Key, x.Value)).ToArray());
 
@@ -240,11 +239,11 @@ public sealed class CertificateExtensionsTests
     }
 
     [Fact]
-    public void SetCertificateId_PreservesProfileMetadata()
+    public void SetIssuanceMetadata_PreservesProfileMetadata()
     {
         var tags = CreatePolicy(profile: "tlsserver").ToCertificateTags(s_endpoint);
 
-        tags.SetCertificateId("certificate-id");
+        tags.SetIssuanceMetadata("certificate-id");
 
         using var metadata = JsonDocument.Parse(tags["Acmebot"]);
         Assert.Equal("tlsserver", metadata.RootElement.GetProperty("profile").GetString());
