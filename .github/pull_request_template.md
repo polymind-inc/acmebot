@@ -16,7 +16,10 @@
 
 - [ ] `dotnet build -c Release ./Acmebot.slnx`
 - [ ] `dotnet format --verify-no-changes --verbosity detailed --no-restore ./Acmebot.slnx`
-- [ ] `az bicep build -f ./deploy/azuredeploy.bicep`
+- [ ] `dotnet test -c Release --no-build --no-restore ./Acmebot.slnx`
+- [ ] `./eng/validate.ps1 -Scope Dashboard`
+- [ ] `./eng/validate.ps1 -Scope Bicep`
+- [ ] `./eng/validate.ps1 -Scope Docs`
 - [ ] Documentation updated if needed
 
 ## Notes

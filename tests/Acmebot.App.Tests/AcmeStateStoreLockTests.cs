@@ -154,7 +154,7 @@ public sealed class AcmeStateStoreLockTests
         };
         await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Delay(TimeSpan.FromSeconds(5), stateLock.CancellationToken));
+        await WaitForCancellationAsync(stateLock.CancellationToken);
 
         Assert.True(stateLock.CancellationToken.IsCancellationRequested);
     }
@@ -166,7 +166,7 @@ public sealed class AcmeStateStoreLockTests
         var client = new TestLeaseClient { RenewalFailure = failure, ReleaseFailure = failure };
         await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Delay(TimeSpan.FromSeconds(5), stateLock.CancellationToken));
+        await WaitForCancellationAsync(stateLock.CancellationToken);
         await stateLock.DisposeAsync();
 
         Assert.Equal(1, client.ReleaseCount);
@@ -206,7 +206,7 @@ public sealed class AcmeStateStoreLockTests
         var client = new TestLeaseClient { RenewalFailure = failure };
         await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Delay(TimeSpan.FromSeconds(5), stateLock.CancellationToken));
+        await WaitForCancellationAsync(stateLock.CancellationToken);
         var error = await Assert.ThrowsAsync<AggregateException>(() => stateLock.DisposeAsync().AsTask());
 
         Assert.Same(failure, error);
@@ -459,7 +459,7 @@ public sealed class AcmeStateStoreLockTests
         var client = new TestLeaseClient { RenewalFailure = failure };
         await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Delay(TimeSpan.FromSeconds(5), stateLock.CancellationToken));
+        await WaitForCancellationAsync(stateLock.CancellationToken);
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => stateLock.DisposeAsync().AsTask());
 
         Assert.Same(failure, error);
@@ -525,6 +525,13 @@ public sealed class AcmeStateStoreLockTests
         await stateLock.DisposeAsync();
 
         Assert.Equal(1, client.ReleaseCount);
+    }
+
+    private static async Task WaitForCancellationAsync(CancellationToken operationToken)
+    {
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = operationToken.Register(() => cancelled.TrySetResult());
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
     }
 
     private sealed class CallbackLogger(Action onLog) : ILogger

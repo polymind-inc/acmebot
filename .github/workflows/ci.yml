@@ -28,14 +28,9 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Build backend
-        run: |
-          dotnet restore ./Acmebot.slnx
-          dotnet format --verify-no-changes --verbosity detailed --no-restore ./Acmebot.slnx
-          dotnet build -c Release --no-restore ./Acmebot.slnx
-
-      - name: Test backend
-        run: dotnet test -c Release --no-build --no-restore ./Acmebot.slnx
+      - name: Validate backend
+        shell: pwsh
+        run: ./eng/validate.ps1 -Scope Backend
 
   dashboard:
     name: Dashboard
@@ -53,12 +48,9 @@ jobs:
           cache: npm
           cache-dependency-path: src/Acmebot.App/ClientApp/package-lock.json
 
-      - name: Build dashboard
-        working-directory: ./src/Acmebot.App/ClientApp
-        run: |
-          npm ci
-          npm run lint
-          npm run build
+      - name: Validate dashboard
+        shell: pwsh
+        run: ./eng/validate.ps1 -Scope Dashboard
 
   bicep:
     name: Bicep
@@ -75,11 +67,8 @@ jobs:
           az bicep install --version v${{ env.BICEP_VERSION }}
 
       - name: Validate Bicep templates
-        run: |
-          az bicep build -f ./deploy/azuredeploy.bicep
-          az bicep build -f ./deploy/update/azuredeploy.bicep
-          az bicep build -f ./deploy/migrate/azuredeploy.bicep
-          git diff --exit-code --quiet
+        shell: pwsh
+        run: ./eng/validate.ps1 -Scope Bicep
 
   build:
     name: CI result

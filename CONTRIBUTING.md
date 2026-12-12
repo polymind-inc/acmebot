@@ -27,7 +27,24 @@ cd acmebot
 
 ## Build and Validation
 
-Run these commands from the repository root.
+Run the same checks as CI from the repository root with PowerShell 7.4 or later.
+The individual commands below also work without PowerShell.
+
+```powershell
+./eng/validate.ps1 -List
+./eng/validate.ps1
+./eng/validate.ps1 -Scope All
+```
+
+Automatic selection uses commits since the merge base with `origin/master`
+(override with `-Base`), staged and unstaged changes, and untracked files.
+Refresh the base before checking a branch. Dashboard, docs and deployment paths
+select their respective checks. Other source, sample and test paths select
+Backend. Unknown paths, no changes or an unavailable base select all checks.
+Use `-List` to preview the selection. CI requests each scope explicitly with
+`-Scope Backend`, `-Scope Dashboard`, `-Scope Docs` or `-Scope Bicep`.
+
+See [behavioral constraints](eng/invariants.md) for regression test guidance.
 
 ### Backend
 
@@ -43,6 +60,7 @@ dotnet test -c Release --no-build --no-restore ./Acmebot.slnx
 ```bash
 npm --prefix ./src/Acmebot.App/ClientApp ci
 npm --prefix ./src/Acmebot.App/ClientApp run lint
+npm --prefix ./src/Acmebot.App/ClientApp test
 npm --prefix ./src/Acmebot.App/ClientApp run build
 ```
 
@@ -65,7 +83,8 @@ az bicep build -f ./deploy/update/azuredeploy.bicep
 az bicep build -f ./deploy/migrate/azuredeploy.bicep
 ```
 
-Commit regenerated ARM JSON files alongside Bicep changes. CI checks that rebuilding the templates leaves the working tree unchanged.
+Commit regenerated ARM JSON files alongside Bicep changes. The Bicep scope
+compares temporary builds with all three JSON files without overwriting them.
 
 These commands match the checks in the [CI](.github/workflows/ci.yml) and [Docs](.github/workflows/docs.yml) workflows.
 
@@ -145,7 +164,7 @@ NuGet publishing uses Trusted Publishing. Configure a nuget.org trusted publishi
 - Build succeeds locally.
 - Formatting check passes locally.
 - Backend tests pass locally.
-- Dashboard lint and build pass when dashboard files change.
+- Dashboard lint, tests and build pass when dashboard files change.
 - Documentation build passes when documentation files change.
 - Deployment template changes are validated with Bicep.
 - The pull request description explains the problem and the proposed fix.

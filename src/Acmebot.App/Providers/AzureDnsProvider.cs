@@ -10,12 +10,22 @@ using Azure.ResourceManager.Dns.Models;
 
 namespace Acmebot.App.Providers;
 
-public class AzureDnsProvider(AzureDnsOptions options, ArmEnvironment environment, TokenCredential credential) : IDnsProvider, IProtectedApexTxtProvider
+public class AzureDnsProvider : IDnsProvider, IProtectedApexTxtProvider
 {
     private const string ApexCreatedMetadataKey = "acmebot-ns-apex-created";
     private const int ApexWriteAttempts = 5;
 
-    private readonly ArmClient _armClient = new(credential, options.SubscriptionId, new ArmClientOptions { Environment = environment });
+    private readonly ArmClient _armClient;
+
+    public AzureDnsProvider(AzureDnsOptions options, ArmEnvironment environment, TokenCredential credential)
+        : this(new ArmClient(credential, options.SubscriptionId, new ArmClientOptions { Environment = environment }))
+    {
+    }
+
+    internal AzureDnsProvider(ArmClient armClient)
+    {
+        _armClient = armClient;
+    }
 
     public string Name => "Azure DNS";
 

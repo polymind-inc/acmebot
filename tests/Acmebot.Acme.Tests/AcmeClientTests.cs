@@ -1,5 +1,7 @@
 ﻿using System.Buffers.Text;
 using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 
 using Acmebot.Acme.Models;
@@ -10,6 +12,58 @@ namespace Acmebot.Acme.Tests;
 
 public sealed class AcmeClientTests
 {
+    [Fact]
+    public async Task PrevalidatedOrder_FinalizesAndDownloadsCertificateUsingResponseUrlsAndNonces()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var orderUrl = new Uri("https://example.com/orders/42");
+        var finalizeUrl = new Uri("https://example.com/finalize/43");
+        var certificateUrl = new Uri("https://example.com/certificates/44");
+        using var signer = AcmeSigner.CreateP256();
+        var account = AcmeTestSupport.CreateAccountHandle(signer);
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=example.org", key, HashAlgorithmName.SHA256);
+        var csr = request.CreateSigningRequest();
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        using var handler = new RecordingHandler();
+        using var httpClient = new HttpClient(handler);
+        using var client = new AcmeClient(httpClient, new Uri("https://example.com/directory"));
+
+        AcmeTestSupport.EnqueueDirectory(handler);
+        AcmeTestSupport.EnqueueNonce(handler);
+        handler.Enqueue(_ => AcmeTestSupport.CreateJsonResponse(HttpStatusCode.Created,
+            new { status = "ready", finalize = finalizeUrl }, "bm9uY2Uy", orderUrl));
+        handler.Enqueue(_ => AcmeTestSupport.CreateJsonResponse(HttpStatusCode.OK, new { status = "processing" }, "bm9uY2Uz"));
+        handler.Enqueue(_ => AcmeTestSupport.CreateJsonResponse(HttpStatusCode.OK,
+            new { status = "valid", certificate = certificateUrl }, "bm9uY2U0"));
+        handler.Enqueue(_ => AcmeTestSupport.CreateResponse(HttpStatusCode.OK, certificate.ExportCertificatePem(),
+            AcmeTestSupport.PemCertificateChainMediaType, "bm9uY2U1"));
+
+        var order = await client.CreateOrderAsync(account,
+            [new AcmeIdentifier { Type = AcmeIdentifierTypes.Dns, Value = "example.org" }], cancellationToken: token);
+        Assert.Equal(AcmeOrderStatuses.Ready, order.Resource.Status);
+        var submitted = await client.FinalizeOrderAsync(account, order.Resource.Finalize!, csr, token);
+        Assert.Equal(AcmeOrderStatuses.Processing, submitted.Resource.Status);
+        var issued = await client.GetOrderAsync(account, order.Location!, token);
+        Assert.Equal(AcmeOrderStatuses.Valid, issued.Resource.Status);
+        var chain = await client.DownloadCertificateAsync(account, issued.Resource.Certificate!, token);
+        using var downloaded = Assert.Single(chain.Certificates);
+        Assert.Equal(certificate.Thumbprint, downloaded.Thumbprint);
+
+        var posts = handler.Requests.Where(x => x.Method == HttpMethod.Post).ToArray();
+        Assert.Equal([AcmeTestSupport.DefaultNewOrderUrl, finalizeUrl, orderUrl, certificateUrl], posts.Select(x => x.RequestUri));
+        for (var i = 0; i < posts.Length; i++)
+        {
+            using var header = posts[i].GetProtectedHeaderJson();
+            Assert.Equal($"nonce{i + 1}", AcmeTestSupport.DecodeBase64UrlUtf8(header.RootElement.GetProperty("nonce").GetString()!));
+            Assert.Equal(posts[i].RequestUri!.AbsoluteUri, header.RootElement.GetProperty("url").GetString());
+        }
+        using var payload = posts[1].GetPayloadJson();
+        Assert.Equal(Base64Url.EncodeToString(csr), payload.RootElement.GetProperty("csr").GetString());
+        Assert.Empty(posts[2].GetSignedMessage().Payload);
+        Assert.Empty(posts[3].GetSignedMessage().Payload);
+    }
+
     [Fact]
     public async Task GetDirectoryAsync_CachesDirectoryResponse()
     {
