@@ -96,7 +96,9 @@ You can issue a certificate without managing its parent DNS zone when its `_acme
 - The DNS administrator delegates `_acme-challenge.example.org` to the Azure DNS zone's authoritative name servers.
 - The Azure DNS zone is named `_acme-challenge.example.org`; its ACME TXT challenge lives at the zone apex (`@`).
 
-Issue the certificate using the **existing CLI or HTTP API**, passing the full DNS identifiers and selecting `Azure DNS` as the provider. Do not set a DNS alias for NS delegation:
+Issue the certificate through the dashboard, CLI or HTTP API using the existing DNS-01 validation method. Do not set a DNS alias for NS delegation.
+
+**CLI issuance:** Pass the full DNS identifiers and select `Azure DNS` as the provider:
 
 ```bash
 acmebot certificate issue --name wildcard-example-org \
@@ -106,7 +108,7 @@ acmebot certificate issue --name wildcard-example-org \
 
 The API accepts the same request through its existing issuance endpoint: specify `dnsNames`, `certificateName`, and `dnsProviderName: "Azure DNS"` without `dnsAlias`. Acmebot selects the most-specific zone for each actual `_acme-challenge` record, validates the target zone's name servers when available, and writes TXT records at the Azure DNS apex (`@`). No new validation mode or CLI argument is required.
 
-**Dashboard issuance:** In the Issue Certificate form, choose **TXT record** and select the Azure DNS zone named `_acme-challenge.<domain>`. The dashboard offers the corresponding parent domain and wildcard as certificate DNS names and displays the validation zone and its apex (`@`) TXT record. Select either or both names and issue the certificate normally. No DNS alias or separate validation mode is needed. The CLI and HTTP API remain supported.
+**Dashboard issuance:** In the Issue Certificate form, choose **TXT record** and select the Azure DNS zone named `_acme-challenge.<domain>`. The dashboard offers the corresponding parent domain and wildcard as certificate DNS names and displays the validation zone and its apex (`@`) TXT record. Select either or both names and issue the certificate normally. No DNS alias or separate validation mode is needed. See [Dashboard](./dashboard#ns-delegated-azure-dns-challenge-zones) for the issuance steps.
 
 **Important:** For Azure DNS, Acmebot reads delegated-zone apex (`@`) TXT records through the Azure DNS management API. Existing TXT values, TTL, and metadata are preserved while ACME challenge values are added using ETag-protected conditional updates (`If-Match`). New record sets are created using `If-None-Match: *` to prevent overwriting concurrent changes. During cleanup, Acmebot removes only its own challenge values and deletes an empty record set only if Acmebot originally created it. Concurrent modifications trigger a fresh read and bounded retry. Other certificate clients sharing the same apex must also preserve existing TXT values; Acmebot cannot prevent an independent client from overwriting the record set. Failed operations may leave challenge values requiring investigation. Manual and automatic renewals use the same protected DNS-01 handling.
 
