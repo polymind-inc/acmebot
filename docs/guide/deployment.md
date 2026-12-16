@@ -26,7 +26,9 @@ Use the same endpoint consistently for renewals. Acmebot renews only certificate
 
 ### DNS Provider
 
-Choose exactly one provider in the deployment form; you can add more later by setting their app settings manually. Provider credentials are stored as Function App app settings, so treat them as secrets and rotate them with the provider's normal process.
+Choose a provider for DNS-01 validation. You can add more providers later through Function App settings. Treat provider credentials as secrets and rotate them with the provider's normal process.
+
+If your CA validates domains outside ACME, choose **None (prevalidated authorization)** to deploy without DNS provider settings or credentials. For each new certificate, submit `POST /api/certificates` with `usePrevalidatedAuthorization` set to `true` after the CA has validated the requested domains. See [Using Prevalidated Authorization](../reference/api#using-prevalidated-authorization).
 
 ### Identity
 
@@ -77,7 +79,7 @@ Acmebot__VaultBaseUrl=<key-vault-url>
 Acmebot__Environment=AzureCloud
 ```
 
-It also writes the selected DNS provider and managed identity settings. For the complete list, see [Configuration](../reference/configuration).
+It also writes managed identity settings and, when a DNS provider is selected, that provider's settings. For the complete list, see [Configuration](../reference/configuration).
 
 ### Additional App Settings
 
@@ -104,10 +106,10 @@ Azure Resource Manager treats the entire object as sensitive and does not retain
 
 ## Post-Deployment Steps
 
-1. Assign DNS zone permissions to the Function App identity.
+1. For DNS-01 with Azure DNS or Azure Private DNS, assign DNS zone permissions to the Function App identity.
 2. Enable App Service Authentication and require authenticated requests.
-3. Open the dashboard and confirm certificates and DNS zones load.
-4. Issue a test certificate from a staging ACME endpoint or a low-risk domain.
+3. Open the dashboard and confirm certificates load. If you configured a DNS provider, check that its zones load.
+4. Issue a test certificate from a staging ACME endpoint or a low-risk domain. If you selected **None (prevalidated authorization)**, use the REST API after your CA has validated the test domain.
 5. Review Application Insights for failures or repeated retry messages.
 
 ## Updating an Existing Deployment

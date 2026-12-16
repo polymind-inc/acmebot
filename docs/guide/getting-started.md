@@ -10,8 +10,7 @@ This walkthrough deploys a new Acmebot v5 environment and issues a certificate i
 
 - An Azure public cloud subscription where you can create Function App, Storage, monitoring, and Key Vault resources.
 - Permission to create role assignments, which the template needs when it configures Key Vault access.
-- A DNS zone hosted by a supported provider.
-- Credentials or managed identity access that can create and delete TXT records in that zone.
+- For DNS-01 validation, a DNS zone with a supported provider and credentials or managed identity access that can create and delete TXT records.
 - A contact email address for the ACME account.
 - A plan for App Service Authentication, typically with Microsoft Entra ID, for dashboard access.
 
@@ -37,7 +36,7 @@ Open [Deployment](./deployment) and start the Azure Public deployment template. 
 1. Select the subscription, resource group, and region.
 2. Choose a resource naming mode.
 3. Enter the ACME endpoint and contact email.
-4. Configure one DNS provider.
+4. Configure a DNS provider for DNS-01 or select **None (prevalidated authorization)** if your CA validates domains outside ACME.
 5. Choose a system-assigned or user-assigned managed identity.
 6. Create a new Key Vault or select an existing one.
 7. Create a new Log Analytics workspace or select an existing one.
@@ -45,6 +44,8 @@ Open [Deployment](./deployment) and start the Azure Public deployment template. 
 The template creates the Function App, Flex Consumption plan, Storage account, Application Insights resource, and required app settings.
 
 ## 3. Grant DNS Access
+
+Skip this step if you selected **None (prevalidated authorization)**.
 
 The template configures Key Vault access for the Function App identity, but DNS access depends on the provider.
 
@@ -61,6 +62,8 @@ The dashboard and HTTP API require authenticated requests. Configure App Service
 After authentication is enabled, browse to the Function App URL and sign in. To require app roles for issue, manual renewal, and revoke operations, see [Security](../reference/security).
 
 ## 5. Issue Your First Certificate
+
+If you selected **None (prevalidated authorization)**, follow [Using Prevalidated Authorization](../reference/api#using-prevalidated-authorization) to issue through the REST API after your CA has validated the requested domains.
 
 In the dashboard:
 

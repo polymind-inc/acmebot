@@ -399,6 +399,11 @@
               "constraints": {
                 "allowedValues": [
                   {
+                    "label": "None (prevalidated authorization)",
+                    "description": "Deploy without DNS provider credentials. Use the REST API to issue certificates for domains your CA has already validated.",
+                    "value": "None"
+                  },
+                  {
                     "label": "Akamai Edge DNS",
                     "description": "Use Akamai Edge DNS with EdgeGrid API credentials.",
                     "value": "Akamai"
