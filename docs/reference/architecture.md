@@ -35,7 +35,7 @@ Acmebot is a Function App that coordinates ACME certificate orders, DNS-01 valid
 12. Acmebot downloads the issued chain and merges it into Key Vault.
 13. Acmebot stores metadata tags and sends a completion webhook.
 
-Acmebot attempts to remove challenge records even when validation fails. Provider errors can leave records that require manual cleanup. See [DNS providers](../guide/dns-providers) for delegated apex handling.
+Acmebot attempts to remove challenge records even when validation fails. If a provider fails to delete a record, Acmebot logs the failure and attempts to remove the remaining records. When validation and cleanup both fail, the operation reports the validation failure. Provider errors can leave records that require manual cleanup. See [DNS providers](../guide/dns-providers) for delegated apex handling.
 
 The precondition check enumerates DNS zones once, before creating the ACME order. It passes only the relevant `DnsZone` objects to authorization and cleanup activities, including more specific `_acme-challenge` zones. `DnsZone` contains only the zone identifier, name, and name servers, so it can be serialized directly without provider clients or credentials. Both activities reuse this snapshot and select the configured provider by name instead of enumerating zones again.
 

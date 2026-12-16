@@ -722,6 +722,44 @@ public sealed class DnsChallengeActivitiesTests
     }
 
     [Fact]
+    public async Task Cleanup_WhenDeletesFail_AttemptsAllRecordsAndReportsFailures()
+    {
+        using var httpClient = new HttpClient();
+        using var factory = CreateFactory(httpClient);
+        var firstFailure = new IOException("First delete failed.");
+        var lastFailure = new IOException("Last delete failed.");
+        var provider = new RecordingProvider
+        {
+            OnDelete = (name, _) =>
+            {
+                if (name == "_acme-challenge")
+                {
+                    throw firstFailure;
+                }
+                if (name == "_acme-challenge.api")
+                {
+                    throw lastFailure;
+                }
+            }
+        };
+        var zones = await provider.ListZonesAsync(TestContext.Current.CancellationToken);
+        AcmeChallengeResult[] challenges = [
+            new() { Url = AuthorizationUrl(1), DnsRecordName = "_acme-challenge.example.com", DnsRecordValue = "first" },
+            new() { Url = AuthorizationUrl(2), DnsRecordName = "_acme-challenge.www.example.com", DnsRecordValue = "second" },
+            new() { Url = AuthorizationUrl(3), DnsRecordName = "_acme-challenge.api.example.com", DnsRecordValue = "third" }
+        ];
+
+        var exception = await Record.ExceptionAsync(() => CreateActivities(factory, provider)
+            .CleanupDnsChallenge((provider.Name, challenges, zones), TestContext.Current.CancellationToken));
+
+        Assert.Equal(["_acme-challenge", "_acme-challenge.www", "_acme-challenge.api"], provider.Deleted.Select(record => record.RecordName));
+        var aggregate = Assert.IsType<AggregateException>(exception);
+        Assert.Equal([firstFailure, lastFailure], aggregate.InnerExceptions.Select(error => error.InnerException));
+        Assert.Contains(challenges[0].DnsRecordName, aggregate.Message);
+        Assert.Contains(challenges[2].DnsRecordName, aggregate.Message);
+    }
+
+    [Fact]
     public async Task Cleanup_WithoutChallenges_DoesNotResolveProvider()
     {
         using var handler = new AuthorizationHandler();
