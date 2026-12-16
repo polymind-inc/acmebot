@@ -90,6 +90,7 @@ public partial class CertificateIssuanceOrchestrator
             return;
         }
 
+        var validationSucceeded = false;
         try
         {
             LogDnsChallengePropagationDelay(logger, certificatePolicyItem.CertificateName, propagationSeconds);
@@ -98,10 +99,18 @@ public partial class CertificateIssuanceOrchestrator
             await context.CallCheckDnsChallengeAsync(challengeResults, TaskOptions.FromRetryPolicy(PollingRetryPolicy));
             await context.CallAnswerChallengesAsync(challengeResults);
             await context.CallCheckIsReadyAsync((orderDetails, challengeResults), TaskOptions.FromRetryPolicy(PollingRetryPolicy));
+            validationSucceeded = true;
         }
         finally
         {
-            await context.CallCleanupDnsChallengeAsync((certificatePolicyItem.DnsProviderName, challengeResults, zones));
+            try
+            {
+                await context.CallCleanupDnsChallengeAsync((certificatePolicyItem.DnsProviderName, challengeResults, zones));
+            }
+            catch (Exception ex) when (!validationSucceeded)
+            {
+                LogDnsChallengeCleanupFailedAfterValidationFailure(logger, ex, certificatePolicyItem.CertificateName);
+            }
         }
     }
 
@@ -120,6 +129,9 @@ public partial class CertificateIssuanceOrchestrator
 
     [LoggerMessage(LogLevel.Information, "DNS challenge propagation wait started. CertificateName: {CertificateName}. DelaySeconds: {DelaySeconds}")]
     private static partial void LogDnsChallengePropagationDelay(ILogger logger, string certificateName, long delaySeconds);
+
+    [LoggerMessage(LogLevel.Error, "DNS challenge cleanup failed after validation failed. CertificateName: {CertificateName}")]
+    private static partial void LogDnsChallengeCleanupFailedAfterValidationFailure(ILogger logger, Exception exception, string certificateName);
 
     [LoggerMessage(LogLevel.Information, "Certificate issuance completed. CertificateName: {CertificateName}. ExpiresOn: {ExpiresOn}")]
     private static partial void LogCertificateIssuanceCompleted(ILogger logger, string certificateName, DateTimeOffset expiresOn);

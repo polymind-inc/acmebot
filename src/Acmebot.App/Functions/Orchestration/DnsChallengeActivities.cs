@@ -239,6 +239,7 @@ public partial class DnsChallengeActivities(
         }
 
         var provider = dnsZoneQueryService.GetProvider(dnsProviderName);
+        var failures = new List<Exception>();
 
         foreach (var lookup in challengeResults.ToLookup(x => x.DnsRecordName, StringComparer.OrdinalIgnoreCase))
         {
@@ -253,14 +254,27 @@ public partial class DnsChallengeActivities(
 
             var acmeDnsRecordName = GetRelativeRecordName(dnsRecordName, zone);
 
-            if (string.IsNullOrEmpty(acmeDnsRecordName) && provider is IProtectedApexTxtProvider protectedProvider)
+            try
             {
-                await protectedProvider.RemoveApexTxtValuesAsync(zone, lookup.Select(x => x.DnsRecordValue).ToArray(), cancellationToken);
+                if (string.IsNullOrEmpty(acmeDnsRecordName) && provider is IProtectedApexTxtProvider protectedProvider)
+                {
+                    await protectedProvider.RemoveApexTxtValuesAsync(zone, lookup.Select(x => x.DnsRecordValue).ToArray(), cancellationToken);
+                }
+                else
+                {
+                    await provider.DeleteTxtRecordAsync(zone, acmeDnsRecordName, cancellationToken);
+                }
             }
-            else
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                await provider.DeleteTxtRecordAsync(zone, acmeDnsRecordName, cancellationToken);
+                LogDnsRecordCleanupFailed(logger, ex, dnsProviderName, zone.Name, dnsRecordName);
+                failures.Add(new InvalidOperationException($"Could not remove DNS TXT record '{dnsRecordName}'.", ex));
             }
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new AggregateException("DNS challenge cleanup failed.", failures);
         }
     }
 
@@ -278,6 +292,6 @@ public partial class DnsChallengeActivities(
             : dnsRecordName;
     }
 
-    [LoggerMessage(LogLevel.Error, "DNS challenge cleanup after record creation failed. DnsProviderName: {DnsProviderName}. ZoneName: {ZoneName}. RecordName: {RecordName}")]
+    [LoggerMessage(LogLevel.Error, "DNS challenge record cleanup failed. DnsProviderName: {DnsProviderName}. ZoneName: {ZoneName}. RecordName: {RecordName}")]
     private static partial void LogDnsRecordCleanupFailed(ILogger logger, Exception exception, string dnsProviderName, string zoneName, string recordName);
 }
