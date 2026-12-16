@@ -36,6 +36,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // The published ESM bundle keeps the suffix data from being inlined at each use during minification.
+      tldts: fileURLToPath(import.meta.resolve('tldts/dist/index.esm.min.js')),
     },
   },
   build: {

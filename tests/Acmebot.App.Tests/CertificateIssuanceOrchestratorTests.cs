@@ -104,6 +104,35 @@ public sealed class CertificateIssuanceOrchestratorTests
     }
 
     [Fact]
+    public async Task IssueCertificate_WhenChallengeCheckAndCleanupFail_PreservesChallengeFailure()
+    {
+        var context = new IssuanceContext(true)
+        {
+            FailActivity = nameof(DnsChallengeActivities.CheckDnsChallenge),
+            CleanupFailure = new InvalidOperationException("DNS cleanup failed.")
+        };
+
+        await Assert.ThrowsAsync<PreconditionException>(() => new CertificateIssuanceOrchestrator().IssueCertificate(context, CreatePolicy()));
+
+        Assert.Contains(nameof(DnsChallengeActivities.CleanupDnsChallenge), context.Calls);
+        Assert.Contains(nameof(WebhookActivities.SendFailedEvent), context.Calls);
+        Assert.DoesNotContain(nameof(AcmeOrderActivities.FinalizeOrder), context.Calls);
+    }
+
+    [Fact]
+    public async Task IssueCertificate_WhenOnlyCleanupFails_ReportsCleanupFailure()
+    {
+        var failure = new InvalidOperationException("DNS cleanup failed.");
+        var context = new IssuanceContext(true) { CleanupFailure = failure };
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => new CertificateIssuanceOrchestrator().IssueCertificate(context, CreatePolicy()));
+
+        Assert.Same(failure, exception);
+        Assert.Contains(nameof(WebhookActivities.SendFailedEvent), context.Calls);
+        Assert.DoesNotContain(nameof(AcmeOrderActivities.FinalizeOrder), context.Calls);
+    }
+
+    [Fact]
     public async Task IssueCertificate_WhenPreconditionFails_DoesNotCreateOrder()
     {
         var context = new IssuanceContext(true) { FailActivity = nameof(DnsChallengeActivities.Dns01Precondition) };
@@ -148,6 +177,7 @@ public sealed class CertificateIssuanceOrchestratorTests
             ? [new() { Url = new Uri("https://acme.example/challenge"), DnsRecordName = "_acme-challenge.example.com", DnsRecordValue = "value" }]
             : [];
         public string? FailActivity { get; init; }
+        public Exception? CleanupFailure { get; init; }
         public bool OrderReady { get; init; }
         public bool NoAuthorizationUrls { get; init; }
         public List<string> Calls { get; } = [];
@@ -188,6 +218,10 @@ public sealed class CertificateIssuanceOrchestratorTests
                     Assert.Equal("Test DNS", cleanup.Item1);
                     Assert.Same(_challenges, cleanup.Item2);
                     Assert.Same(_zones, cleanup.Item3);
+                    if (CleanupFailure is not null)
+                    {
+                        return Task.FromException<TResult>(CleanupFailure);
+                    }
                     break;
                 case nameof(AcmeOrderActivities.CheckPrevalidatedAuthorizations):
                     var authorizationUrls = Assert.IsAssignableFrom<IReadOnlyList<Uri>>(input);
