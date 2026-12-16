@@ -34,6 +34,11 @@ The dashboard lists certificates from the configured Key Vault and marks each on
 - Managed by Acmebot but issued for another ACME endpoint.
 - Not managed by Acmebot.
 
+The certificate list groups certificates by the matching configured DNS zone.
+If no zone matches, the dashboard uses the first DNS name's registrable domain
+from the Public Suffix List, including private suffixes. For example,
+`www.example.co.uk` appears under `example.co.uk`.
+
 Only enabled certificates with Acmebot metadata for the current endpoint are selected for scheduled renewal. Renewal status is tracked per managed certificate, including its current state, next check time, and last check time.
 
 ## DNS Zone List
