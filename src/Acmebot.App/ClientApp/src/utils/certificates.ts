@@ -1,4 +1,5 @@
 import { toASCII, toUnicode } from 'punycode/';
+import { getDomain } from 'tldts';
 
 import type { CertificateCategory, CertificateItem, CertificateStatusKind, DnsZoneGroup } from '@/api/types';
 
@@ -174,11 +175,6 @@ export function getPrimaryZone(certificate: CertificateItem, dnsZoneGroups: DnsZ
   }
 
   const normalizedName = normalizeDnsName(firstDnsName);
-  const parts = normalizedName.split('.');
-
-  if (parts.length <= 2) {
-    return displayDnsName(normalizedName);
-  }
-
-  return displayDnsName(parts.slice(-2).join('.'));
+  const registrableDomain = getDomain(normalizedName, { allowPrivateDomains: true, extractHostname: false });
+  return displayDnsName(registrableDomain ?? normalizedName);
 }

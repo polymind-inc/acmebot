@@ -32,6 +32,21 @@ it('displays the Unicode name of a matching IDN zone', () => {
   ])).toBe('bücher.example');
 });
 
+it.each([
+  ['www.example.co.uk', 'example.co.uk'],
+  ['shop.example.co.uk', 'example.co.uk'],
+  ['www.other.co.uk', 'other.co.uk'],
+  ['app.example.com', 'example.com'],
+  ['*.SHOP.xn--bcher-kva.co.uk.', 'bücher.co.uk'],
+  ['app.first.github.io', 'first.github.io'],
+  ['app.second.github.io', 'second.github.io'],
+  ['localhost', 'localhost'],
+])('groups %s under %s when the configured zone does not match', (dnsName, expectedZone) => {
+  expect(getPrimaryZone({ ...certificate, dnsNames: [dnsName] }, [
+    { dnsProviderName: 'Azure DNS', dnsZones: [{ name: 'validation.example.net' }] },
+  ])).toBe(expectedZone);
+});
+
 it('shows hours for short-lived certificates and expires exactly at the deadline', () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-01-05T21:00:00Z'));
