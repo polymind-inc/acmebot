@@ -58,16 +58,7 @@ Load the zone list before issuing your first certificate. This confirms that DNS
 
 Leave the record name empty for the zone apex, or use `*` as the leftmost label for a wildcard certificate when issuing with **TXT record** in an ordinary DNS zone.
 
-### NS-delegated Azure DNS challenge zones
-
-If the parent DNS zone is managed externally and its ACME challenge name is delegated to a separate public Azure DNS zone using NS records:
-
-1. In **Issue Certificate**, select **TXT record** as the validation method.
-2. Select the Azure DNS challenge zone, for example `_acme-challenge.example.org`.
-3. Select `example.org`, `*.example.org`, or both from the certificate DNS name options.
-4. Review the displayed validation zone and its apex (`@`) TXT record, then issue the certificate using the usual key and advanced options.
-
-The name options appear automatically when an Azure DNS challenge zone is selected. No checkbox, DNS alias or separate validation mode is needed. Unlike **CNAME alias** validation, NS delegation requires NS records in the parent zone rather than a CNAME pointing to an alias. See [DNS Providers](./dns-providers#ns-delegated-azure-dns-challenge-zones) for delegation requirements and Azure DNS apex TXT record handling.
+For [NS-delegated Azure DNS challenge zones](./dns-providers#ns-delegated-azure-dns-challenge-zones), select **TXT record** and the challenge zone. If the DNS name list is empty, the dashboard prefills the corresponding domain and wildcard as removable DNS names.
 
 ## Key Options
 

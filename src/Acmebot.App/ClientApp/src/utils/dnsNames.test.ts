@@ -32,7 +32,7 @@ it.each([
   ['_acme-challenge.example.org', ['example.org', '*.example.org']],
   ['_ACME-CHALLENGE.App.Example.org.', ['app.example.org', '*.app.example.org']],
   ['_acme-challenge.bücher.example', ['xn--bcher-kva.example', '*.xn--bcher-kva.example']],
-])('offers the parent and wildcard for %s', (name, expected) => {
+])('derives the parent and wildcard for prefilling %s', (name, expected) => {
   expect(getNsDelegatedDnsNames({ name, dnsProviderName: 'Azure DNS' })).toEqual(expected);
 });
 
