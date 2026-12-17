@@ -113,16 +113,12 @@ watch(
 );
 
 watch(
-  () => form.issueMode,
-  () => {
-    form.dnsNames = [];
-    form.dnsProviderName = delegated.value && selectedZone.value ? selectedZone.value.dnsProviderName : '';
-  },
-);
+  [() => form.issueMode, selectedZone],
+  ([issueMode, zone], [previousIssueMode]) => {
+    if (issueMode !== previousIssueMode) {
+      form.dnsNames = [];
+    }
 
-watch(
-  selectedZone,
-  (zone) => {
     if (delegated.value) {
       form.dnsProviderName = zone?.dnsProviderName ?? '';
     } else if (form.dnsNames.length === 0) {
