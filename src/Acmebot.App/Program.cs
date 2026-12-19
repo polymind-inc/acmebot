@@ -31,11 +31,15 @@ var builder = FunctionsApplication.CreateBuilder(args);
 builder.ConfigureFunctionsWebApplication()
        .AddHttpApi();
 
-builder.Services.AddOpenTelemetry()
-       .WithMetrics(metrics => metrics.AddHttpClientInstrumentation())
-       .WithTracing(tracing => tracing.AddHttpClientInstrumentation())
-       .UseFunctionsWorkerDefaults()
-       .UseAzureMonitorExporter();
+var openTelemetry = builder.Services.AddOpenTelemetry()
+                           .WithMetrics(metrics => metrics.AddHttpClientInstrumentation())
+                           .WithTracing(tracing => tracing.AddHttpClientInstrumentation())
+                           .UseFunctionsWorkerDefaults();
+
+if (!string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+{
+    openTelemetry.UseAzureMonitorExporter();
+}
 
 builder.Services.Configure<JsonSerializerOptions>(options =>
 {
