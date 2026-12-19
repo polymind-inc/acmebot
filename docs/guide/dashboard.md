@@ -56,7 +56,9 @@ Load the zone list before issuing your first certificate. This confirms that DNS
 5. Set advanced options if required.
 6. Submit the request and wait for the operation overlay to complete.
 
-Leave the record name empty for the zone apex, or use `*` as the leftmost label for a wildcard certificate.
+Leave the record name empty for the zone apex, or use `*` as the leftmost label for a wildcard certificate when issuing with **TXT record** in an ordinary DNS zone.
+
+For [NS-delegated Azure DNS challenge zones](./dns-providers#ns-delegated-azure-dns-challenge-zones), select **TXT record** and the challenge zone. If the DNS name list is empty, the dashboard prefills the corresponding domain and wildcard as removable DNS names.
 
 ## Key Options
 
@@ -77,7 +79,7 @@ To switch a certificate that Acmebot does not manage, such as one imported from 
 
 ### Delegated DNS-01
 
-Use the delegated DNS-01 issue mode when the DNS provider selected in Acmebot manages only the validation zone, not the certificate's public DNS zone. Enter full DNS names for the certificate, select the DNS alias zone that Acmebot can update, and create the displayed CNAME records in the authoritative DNS provider before submitting.
+Use the **CNAME alias** validation method when the DNS provider selected in Acmebot manages a separate alias zone for the certificate's DNS-01 challenges. Enter full DNS names for the certificate, select the DNS alias zone that Acmebot can update, and create the displayed CNAME records in the authoritative DNS provider before submitting.
 
 ### DNS Alias
 

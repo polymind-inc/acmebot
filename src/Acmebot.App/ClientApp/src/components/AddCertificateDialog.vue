@@ -4,7 +4,7 @@ import { CirclePlus, KeyRound, ShieldPlus, Tag, X } from 'lucide-vue-next';
 
 import type { CertificatePolicyItem, DnsZoneGroup, KeyCurveName, KeyType, SelectableDnsZone } from '@/api/types';
 import { displayDnsName } from '@/utils/certificates';
-import { createCertificateName, createDelegatedDnsAlias } from '@/utils/dnsNames';
+import { createCertificateName, createDelegatedDnsAlias, getNsDelegatedDnsNames } from '@/utils/dnsNames';
 
 import AdvancedCertificateOptions from './AdvancedCertificateOptions.vue';
 import DnsNameEditor from './DnsNameEditor.vue';
@@ -113,20 +113,22 @@ watch(
 );
 
 watch(
-  () => form.issueMode,
-  () => {
-    form.dnsNames = [];
-    form.dnsProviderName = delegated.value && selectedZone.value ? selectedZone.value.dnsProviderName : '';
-  },
-);
+  [() => form.issueMode, selectedZone],
+  ([issueMode, zone], [previousIssueMode]) => {
+    if (issueMode !== previousIssueMode) {
+      form.dnsNames = [];
+    }
 
-watch(
-  selectedZone,
-  (zone) => {
     if (delegated.value) {
       form.dnsProviderName = zone?.dnsProviderName ?? '';
     } else if (form.dnsNames.length === 0) {
       form.dnsProviderName = '';
+
+      if (zone) {
+        for (const dnsName of getNsDelegatedDnsNames(zone)) {
+          addDnsName(dnsName, zone.dnsProviderName);
+        }
+      }
     }
   },
 );

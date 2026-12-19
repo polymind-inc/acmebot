@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { createDelegatedCnameInstructions, createManagedDnsName, readDnsNameInput, validateOptionalDnsAlias } from './dnsNames';
+import { createDelegatedCnameInstructions, createManagedDnsName, getNsDelegatedDnsNames, readDnsNameInput, validateOptionalDnsAlias } from './dnsNames';
 
 const zone = { name: 'Example.org.', dnsProviderName: 'Azure DNS' };
 
@@ -26,4 +26,30 @@ it('rejects wildcard aliases and strips the wildcard from the challenge owner', 
   expect(createDelegatedCnameInstructions(['*.example.org'], 'validation.example.net')).toEqual([
     { source: '_acme-challenge.example.org', target: '_acme-challenge.validation.example.net' },
   ]);
+});
+
+it.each([
+  ['_acme-challenge.example.org', ['example.org', '*.example.org']],
+  ['_ACME-CHALLENGE.App.Example.org.', ['app.example.org', '*.app.example.org']],
+  ['_acme-challenge.bücher.example', ['xn--bcher-kva.example', '*.xn--bcher-kva.example']],
+])('derives the parent and wildcard for prefilling %s', (name, expected) => {
+  expect(getNsDelegatedDnsNames({ name, dnsProviderName: 'Azure DNS' })).toEqual(expected);
+});
+
+it.each([
+  'example.org',
+  '_acme-challenge',
+  '_acme-challenge.example',
+  '_acme-challenge.example..org',
+  '_acme-challenge.*.example.org',
+  'other._acme-challenge.example.org',
+  `_acme-challenge.${'a'.repeat(64)}.org`,
+])('does not treat %s as an Azure DNS challenge zone', (name) => {
+  expect(getNsDelegatedDnsNames({ name, dnsProviderName: 'Azure DNS' })).toEqual([]);
+});
+
+it('leaves ordinary and non-Azure DNS zone selection unchanged', () => {
+  expect(getNsDelegatedDnsNames(null)).toEqual([]);
+  expect(getNsDelegatedDnsNames({ name: '_acme-challenge.example.org', dnsProviderName: 'Cloudflare' })).toEqual([]);
+  expect(createManagedDnsName('@', zone)).toBe('example.org');
 });
