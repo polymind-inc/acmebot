@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Data.Common;
+using System.Text.Json;
 
 using Acmebot.App.Acme;
 using Acmebot.App.Extensions;
@@ -35,7 +36,10 @@ builder.Services.AddOpenTelemetry()
        .WithMetrics(metrics => metrics.AddHttpClientInstrumentation())
        .WithTracing(tracing => tracing.AddHttpClientInstrumentation())
        .UseFunctionsWorkerDefaults()
-       .UseAzureMonitorExporter();
+       .UseAzureMonitorExporter(options =>
+       {
+           options.Credential = CreateApplicationInsightsCredential(builder.Configuration["APPLICATIONINSIGHTS_AUTHENTICATION_STRING"]);
+       });
 
 builder.Services.Configure<JsonSerializerOptions>(options =>
 {
@@ -156,3 +160,30 @@ return;
 
 static bool HasAzureFilesContentShare(IConfiguration configuration)
     => !string.IsNullOrEmpty(configuration["WEBSITE_CONTENTAZUREFILECONNECTIONSTRING"]) || !string.IsNullOrEmpty(configuration["WEBSITE_CONTENTSHARE"]);
+
+static TokenCredential? CreateApplicationInsightsCredential(string? authenticationString)
+{
+    if (string.IsNullOrWhiteSpace(authenticationString))
+    {
+        return null;
+    }
+
+    var settings = new DbConnectionStringBuilder { ConnectionString = authenticationString };
+    if (!settings.TryGetValue("Authorization", out var authorization) ||
+        !string.Equals(authorization.ToString(), "AAD", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("APPLICATIONINSIGHTS_AUTHENTICATION_STRING requires Authorization=AAD.");
+    }
+
+    if (!settings.TryGetValue("ClientId", out var clientId))
+    {
+        return new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned);
+    }
+
+    if (!Guid.TryParse(clientId.ToString(), out var id))
+    {
+        throw new InvalidOperationException("APPLICATIONINSIGHTS_AUTHENTICATION_STRING requires a valid managed identity ClientId.");
+    }
+
+    return new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(id.ToString()));
+}

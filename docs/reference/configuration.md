@@ -211,6 +211,15 @@ The deployment template also configures platform settings such as:
 
 Do not remove these settings from deployed Function Apps.
 
+By default, the Functions host and .NET worker send telemetry using the instrumentation key in `APPLICATIONINSIGHTS_CONNECTION_STRING`. To use Microsoft Entra ID, keep the connection string, grant the Function App's managed identity `Monitoring Metrics Publisher` on the Application Insights resource, and add [`APPLICATIONINSIGHTS_AUTHENTICATION_STRING`](https://learn.microsoft.com/azure/azure-functions/functions-app-settings#applicationinsights_authentication_string) to the Function App settings:
+
+| Managed identity | Value |
+| --- | --- |
+| System-assigned | `Authorization=AAD` |
+| User-assigned | `Authorization=AAD;ClientId=<client-id>` |
+
+This setting selects the telemetry identity independently of `Acmebot__ManagedIdentityClientId`. To return to key-based ingestion, enable local authentication on Application Insights before removing `APPLICATIONINSIGHTS_AUTHENTICATION_STRING`.
+
 ## Complete Example
 
 ```text
