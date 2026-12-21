@@ -187,7 +187,7 @@ acmebot certificate issue --name wildcard-example-org \
   --dns-provider "Azure DNS"
 ```
 
-The CLI uses the existing issuance API and no new validation mode. The Web UI does not currently offer NS-delegated issuance, so use the CLI or HTTP API for the initial request. See [DNS Providers](../guide/dns-providers.md#ns-delegated-azure-dns-challenge-zones) for the required delegation and Azure apex TXT constraints.
+The CLI uses the existing issuance API and no new validation mode. The Web UI also supports NS-delegated issuance through the existing **TXT record** option. See [DNS Providers](../guide/dns-providers.md#ns-delegated-azure-dns-challenge-zones) for the required delegation and Azure apex TXT constraints.
 
 ### `certificate renew`
 
