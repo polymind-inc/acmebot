@@ -101,7 +101,8 @@ var stateStorageContainerName = 'acmebot-state'
 var createKeyVault = keyVault.createNew
 var createLogAnalyticsWorkspace = monitoring.createLogAnalyticsWorkspace
 var useUserAssignedIdentity = managedIdentity.type == 'UserAssigned'
-var useStorageEndpoint = !empty(virtualNetworkSubnetId) && restrictStorageToSubnet
+var integrateSubnet = !empty(virtualNetworkSubnetId)
+var useStorageEndpoint = integrateSubnet && restrictStorageToSubnet
 var subnetIdParts = split(virtualNetworkSubnetId, '/')
 
 var userAssignedIdentityResourceId = managedIdentity.?userAssignedResourceId ?? ''
@@ -365,26 +366,21 @@ var acmebotAppSettings = concat([
 
 var functionPrincipalId = useUserAssignedIdentity ? userAssignedIdentity.?properties.principalId ?? '' : functionApp.identity.principalId
 
-resource integrationSubnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' existing = if (useStorageEndpoint) {
+resource integrationSubnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' existing = if (integrateSubnet) {
   scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
   name: '${subnetIdParts[8]}/${subnetIdParts[10]}'
 }
 
-// Evaluate the existing subnet before the nested deployment decides whether to update it.
-module storageEndpoint 'modules/storage_endpoint.bicep' = if (useStorageEndpoint) {
-  scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
-  params: {
-    virtualNetworkName: subnetIdParts[8]
-    subnetName: subnetIdParts[10]
-    subnetProperties: useStorageEndpoint ? integrationSubnet!.properties : {}
-  }
+var subnetHasEndpoints = integrateSubnet ? !empty(integrationSubnet!.properties.?serviceEndpoints) : false
+
+var storageProperties = {
+  supportsHttpsTrafficOnly: true
+  allowBlobPublicAccess: false
+  minimumTlsVersion: 'TLS1_2'
 }
 
 resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
   name: storageAccountName
-  dependsOn: [
-    storageEndpoint
-  ]
   location: location
   kind: 'StorageV2'
   tags: storageAccountTags
@@ -392,23 +388,12 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
     name: 'Standard_LRS'
   }
   properties: {
-    supportsHttpsTrafficOnly: true
-    allowBlobPublicAccess: false
-    minimumTlsVersion: 'TLS1_2'
-    // Only an explicit All networks selection should reopen previously restricted storage.
-    networkAcls: empty(virtualNetworkSubnetId) ? null : restrictStorageToSubnet ? {
-      defaultAction: 'Deny'
-      bypass: 'None'
-      virtualNetworkRules: [
-        {
-          id: virtualNetworkSubnetId
-          action: 'Allow'
-        }
-      ]
-    } : {
+    ...storageProperties
+    // Leave existing rules in place during integration. Only All networks reopens storage.
+    networkAcls: integrateSubnet && !restrictStorageToSubnet ? {
       defaultAction: 'Allow'
       virtualNetworkRules: []
-    }
+    } : null
   }
 
   resource blobServices 'blobServices' = {
@@ -491,7 +476,10 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
     clientAffinityEnabled: false
     httpsOnly: true
     serverFarmId: appServicePlan.id
-    virtualNetworkSubnetId: empty(virtualNetworkSubnetId) ? null : virtualNetworkSubnetId
+    // Flex requires an endpoint-free subnet for a new integration. Redeployments can reuse it.
+    virtualNetworkSubnetId: subnetHasEndpoints && (this.existingResource().?properties.?virtualNetworkSubnetId ?? '') !~ virtualNetworkSubnetId
+      ? fail('Choose a subnet without service endpoints for a new Flex Consumption integration.')
+      : (integrateSubnet ? virtualNetworkSubnetId : null)
     functionAppConfig: {
       deployment: {
         storage: {
@@ -523,9 +511,37 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
   }
 }
 
+module storageEndpoint 'modules/storage_endpoint.bicep' = if (useStorageEndpoint) {
+  scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
+  dependsOn: [
+    functionApp
+  ]
+  params: {
+    virtualNetworkName: subnetIdParts[8]
+    subnetName: subnetIdParts[10]
+    subnetProperties: useStorageEndpoint ? integrationSubnet!.properties : {}
+  }
+}
+
+module storageFirewall 'modules/storage_firewall.bicep' = if (useStorageEndpoint) {
+  dependsOn: [
+    storageEndpoint
+  ]
+  params: {
+    storageAccountName: storageAccount.name
+    location: location
+    tags: storageAccountTags
+    storageProperties: storageProperties
+    subnetId: virtualNetworkSubnetId
+  }
+}
+
 resource functionAppDeploy 'Microsoft.Web/sites/extensions@2025-03-01' = {
   parent: functionApp
   name: 'onedeploy'
+  dependsOn: [
+    storageFirewall
+  ]
   #disable-next-line BCP187
   properties: {
     packageUri: appPackageUri

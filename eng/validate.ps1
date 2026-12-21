@@ -59,6 +59,13 @@ function Test-DeploymentTemplates {
         Remove-Item -LiteralPath $output.FullName
     }
 
+    $resources = (Get-Content -Raw deploy/azuredeploy.json | ConvertFrom-Json).resources
+    if ('functionApp' -notin $resources.storageEndpoint.dependsOn -or
+        'storageEndpoint' -notin $resources.storageFirewall.dependsOn -or
+        'storageFirewall' -notin $resources.functionAppDeploy.dependsOn) {
+        throw 'Deploy VNet integration, Storage endpoint, storage firewall, and OneDeploy in that order.'
+    }
+
     foreach ($case in Get-ChildItem -Path deploy/tests -Recurse -Filter *.bicepparam) {
         az bicep snapshot -f $case.FullName --mode Validate
     }

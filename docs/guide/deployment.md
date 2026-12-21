@@ -53,7 +53,7 @@ For an existing vault, confirm that:
 
 Virtual network integration is disabled by default. Enable it to reach private resources such as an existing Key Vault. Integration routes all outbound Function App traffic through the virtual network. It leaves inbound access to the dashboard and API unchanged.
 
-1. Register `Microsoft.App` in the deployment subscription. Prepare a subnet of size `/27` or larger delegated to `Microsoft.App/environments`. Keep private endpoints and Container Apps environments on separate subnets.
+1. Register `Microsoft.App` in the deployment subscription. Prepare a subnet of size `/27` or larger delegated to `Microsoft.App/environments`. [Flex Consumption](https://learn.microsoft.com/azure/azure-functions/flex-consumption-how-to) requires a subnet without private or service endpoints for a new integration. Keep Container Apps environments on separate subnets.
 2. Select **Enabled** and choose **Storage account network access**. The default, **Integration subnet only**, [enables a Storage service endpoint](#storage-account-network-access) if needed. Choose **All networks** to integrate the Function App without restricting storage or adding an endpoint.
 3. Choose an existing virtual network in the deployment subscription and region. The subnet list shows only subnets with the required delegation. The deploying identity needs permission to read the network and join the subnet.
 4. Select **Use the system DNS resolver for DNS challenge checks** if your network blocks Google Public DNS or your validation zone is private. This sets `Acmebot__UseSystemNameServer=true`.
@@ -64,13 +64,17 @@ Check routing, firewall rules, and DNS before deploying. Allow access to GitHub 
 
 #### Storage account network access
 
-For **Integration subnet only**, the template reuses an existing `Microsoft.Storage` or `Microsoft.Storage.Global` endpoint without writing to the subnet. Otherwise it adds `Microsoft.Storage` before creating the storage account, preserving other endpoints, delegation, security group, NAT gateway, and route table. Switching to **All networks** later leaves the endpoint in place.
+For **Integration subnet only**, the template creates the storage account, integrates the Function App with the subnet, then enables `Microsoft.Storage`. It applies the storage firewall before deploying the application package with OneDeploy.
+
+The subnet restriction takes effect only after integration. Until then, a new storage account accepts authenticated requests from all networks. If deployment stops before the firewall step, check the account's network access before retrying.
+
+When redeploying an app already integrated with the selected subnet, the template reuses `Microsoft.Storage` or `Microsoft.Storage.Global` without writing to the subnet. If neither exists, it adds `Microsoft.Storage` while preserving other endpoints, delegation, security group, NAT gateway, and route table. Switching to **All networks** leaves the endpoint in place.
 
 The deploying identity needs permission to create deployments in the virtual network's resource group and `Microsoft.Network/virtualNetworks/subnets/joinViaServiceEndpoint/action` on the subnet. Adding the endpoint also requires subnet write permission. See [Azure Storage virtual network rules](https://learn.microsoft.com/azure/storage/common/storage-network-security-virtual-networks).
 
 Enabling a [service endpoint](https://learn.microsoft.com/azure/virtual-network/virtual-network-service-endpoints-overview) changes the source addresses that Storage sees for the entire subnet. Check other apps that rely on public IP rules before deploying. Avoid concurrent subnet changes during deployment and include the endpoint in any separate template that manages the subnet.
 
-The storage firewall denies access by default, allows only the selected subnet, and grants no trusted service exceptions. This covers deployment packages, Functions runtime data, and ACME state. Clients outside the subnet cannot browse that data even with valid credentials. Key Vault and Function App inbound access are unchanged.
+The storage firewall denies access by default and allows only the selected subnet. Redeploying in this mode removes other subnet rules, IPv4 and IPv6 rules, resource instance rules, and trusted service exceptions. This covers deployment packages, Functions runtime data, and ACME state. Key Vault and Function App inbound access are unchanged.
 
 For direct deployments, `restrictStorageToSubnet` defaults to `true` and applies only when `virtualNetworkSubnetId` is set. Set it to `false` for **All networks**. Storage authentication is required in both modes.
 

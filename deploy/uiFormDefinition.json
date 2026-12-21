@@ -1327,7 +1327,7 @@
               "visible": "[and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').storageAccess, 'subnet'))]",
               "options": {
                 "icon": "Info",
-                "text": "If the selected subnet has no Storage service endpoint, this deployment enables Microsoft.Storage. This requires subnet write permission and can affect Storage traffic for other apps on the subnet."
+                "text": "After integration, this deployment enables Microsoft.Storage if needed and replaces storage firewall exceptions with the selected subnet rule. Adding the endpoint requires subnet write permission and can affect other apps on the subnet."
               }
             },
             {
@@ -1353,7 +1353,7 @@
               "name": "subnet",
               "type": "Microsoft.Common.DropDown",
               "label": "Integration subnet",
-              "toolTip": "Choose a /27 or larger subnet delegated to Microsoft.App/environments.",
+              "toolTip": "Choose a /27 or larger subnet delegated to Microsoft.App/environments. A subnet with service endpoints can only be reused by a Function App already integrated with it.",
               "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
               "constraints": {
                 "required": true,
