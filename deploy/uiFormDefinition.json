@@ -1289,6 +1289,90 @@
           ]
         },
         {
+          "name": "networkingStep",
+          "label": "Networking",
+          "elements": [
+            {
+              "name": "integration",
+              "type": "Microsoft.Common.OptionsGroup",
+              "label": "Virtual network integration",
+              "toolTip": "Route outbound Function App traffic through an existing virtual network. The dashboard and API remain publicly reachable.",
+              "defaultValue": "Disabled",
+              "constraints": {
+                "allowedValues": [
+                  { "label": "Disabled", "value": "disabled" },
+                  { "label": "Enabled", "value": "enabled" }
+                ],
+                "required": true
+              }
+            },
+            {
+              "name": "storageAccess",
+              "type": "Microsoft.Common.OptionsGroup",
+              "label": "Storage account network access",
+              "toolTip": "Restrict storage access to the integration subnet. Clients outside the subnet cannot access storage data.",
+              "defaultValue": "Integration subnet only",
+              "constraints": {
+                "allowedValues": [
+                  { "label": "Integration subnet only", "value": "subnet" },
+                  { "label": "All networks", "value": "all" }
+                ],
+                "required": true
+              },
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
+            },
+            {
+              "name": "storageEndpointNotice",
+              "type": "Microsoft.Common.InfoBox",
+              "visible": "[and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').storageAccess, 'subnet'))]",
+              "options": {
+                "icon": "Info",
+                "text": "If the selected subnet has no Storage service endpoint, this deployment enables Microsoft.Storage. This requires subnet write permission and can affect Storage traffic for other apps on the subnet."
+              }
+            },
+            {
+              "name": "virtualNetwork",
+              "type": "Microsoft.Solutions.ResourceSelector",
+              "label": "Virtual network",
+              "resourceType": "Microsoft.Network/virtualNetworks",
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
+              "scope": {
+                "subscriptionId": "[steps('basics').resourceScope.subscription.subscriptionId]",
+                "location": "[steps('basics').resourceScope.location.name]"
+              }
+            },
+            {
+              "name": "subnets",
+              "type": "Microsoft.Solutions.ArmApiControl",
+              "request": {
+                "method": "GET",
+                "path": "[if(and(equals(steps('networkingStep').integration, 'enabled'), not(empty(steps('networkingStep').virtualNetwork.id))), concat(steps('networkingStep').virtualNetwork.id, '/subnets?api-version=2024-05-01'), '')]"
+              }
+            },
+            {
+              "name": "subnet",
+              "type": "Microsoft.Common.DropDown",
+              "label": "Integration subnet",
+              "toolTip": "Choose a /27 or larger subnet delegated to Microsoft.App/environments.",
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
+              "constraints": {
+                "required": true,
+                "allowedValues": "[map(filter(coalesce(steps('networkingStep').subnets.value, parse('[]')), (subnet) => contains(map(coalesce(subnet.properties.delegations, parse('[]')), (delegation) => toLower(delegation.properties.serviceName)), 'microsoft.app/environments')), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.id, '\"}')))]"
+              }
+            },
+            {
+              "name": "useSystemNameServer",
+              "type": "Microsoft.Common.CheckBox",
+              "label": "Use the system DNS resolver for DNS challenge checks",
+              "toolTip": "Select this if your network requires an internal resolver or blocks Google Public DNS.",
+              "constraints": {
+                "required": false
+              },
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
+            }
+          ]
+        },
+        {
           "name": "loggingStep",
           "label": "Logging",
           "elements": [
@@ -1466,12 +1550,14 @@
           "createNew": "[equals(steps('keyvaultStep').createNew, 'create')]",
           "resourceId": "[if(equals(steps('keyvaultStep').createNew, 'existing'), steps('keyvaultStep').keyVaultSelector.id, '')]"
         },
+        "virtualNetworkSubnetId": "[if(equals(steps('networkingStep').integration, 'enabled'), steps('networkingStep').subnet, '')]",
+        "restrictStorageToSubnet": "[and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').storageAccess, 'subnet'))]",
         "monitoring": {
           "createLogAnalyticsWorkspace": "[equals(steps('loggingStep').createNew, 'create')]",
           "logAnalyticsWorkspaceResourceId": "[if(equals(steps('loggingStep').createNew, 'existing'), steps('loggingStep').logAnalyticsSelector.id, '')]"
         },
         "additionalAppSettings": {
-          "settings": []
+          "settings": "[if(and(equals(steps('networkingStep').integration, 'enabled'), steps('networkingStep').useSystemNameServer), parse('[{\"name\":\"Acmebot__UseSystemNameServer\",\"value\":\"true\"}]'), parse('[]'))]"
         }
       }
     }

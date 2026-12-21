@@ -24,6 +24,12 @@ param keyVault keyVaultSettingsType = {
   createNew: true
 }
 
+@description('Resource ID of an existing subnet delegated to Microsoft.App/environments for outbound Function App traffic. Leave empty to disable virtual network integration.')
+param virtualNetworkSubnetId string = ''
+
+@description('Restrict storage to the integration subnet and enable Microsoft.Storage on it if no Storage service endpoint exists. Ignored without virtual network integration.')
+param restrictStorageToSubnet bool = true
+
 @description('Monitoring configuration for Application Insights and Log Analytics.')
 param monitoring monitoringSettingsType = {
   createLogAnalyticsWorkspace: true
@@ -95,6 +101,8 @@ var stateStorageContainerName = 'acmebot-state'
 var createKeyVault = keyVault.createNew
 var createLogAnalyticsWorkspace = monitoring.createLogAnalyticsWorkspace
 var useUserAssignedIdentity = managedIdentity.type == 'UserAssigned'
+var useStorageEndpoint = !empty(virtualNetworkSubnetId) && restrictStorageToSubnet
+var subnetIdParts = split(virtualNetworkSubnetId, '/')
 
 var userAssignedIdentityResourceId = managedIdentity.?userAssignedResourceId ?? ''
 var existingKeyVaultResourceId = keyVault.?resourceId ?? ''
@@ -357,8 +365,26 @@ var acmebotAppSettings = concat([
 
 var functionPrincipalId = useUserAssignedIdentity ? userAssignedIdentity.?properties.principalId ?? '' : functionApp.identity.principalId
 
+resource integrationSubnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' existing = if (useStorageEndpoint) {
+  scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
+  name: '${subnetIdParts[8]}/${subnetIdParts[10]}'
+}
+
+// Evaluate the existing subnet before the nested deployment decides whether to update it.
+module storageEndpoint 'modules/storage_endpoint.bicep' = if (useStorageEndpoint) {
+  scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
+  params: {
+    virtualNetworkName: subnetIdParts[8]
+    subnetName: subnetIdParts[10]
+    subnetProperties: useStorageEndpoint ? integrationSubnet!.properties : {}
+  }
+}
+
 resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
   name: storageAccountName
+  dependsOn: [
+    storageEndpoint
+  ]
   location: location
   kind: 'StorageV2'
   tags: storageAccountTags
@@ -369,6 +395,16 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
     supportsHttpsTrafficOnly: true
     allowBlobPublicAccess: false
     minimumTlsVersion: 'TLS1_2'
+    networkAcls: useStorageEndpoint ? {
+      defaultAction: 'Deny'
+      bypass: 'None'
+      virtualNetworkRules: [
+        {
+          id: virtualNetworkSubnetId
+          action: 'Allow'
+        }
+      ]
+    } : null
   }
 
   resource blobServices 'blobServices' = {
@@ -451,6 +487,7 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
     clientAffinityEnabled: false
     httpsOnly: true
     serverFarmId: appServicePlan.id
+    virtualNetworkSubnetId: empty(virtualNetworkSubnetId) ? null : virtualNetworkSubnetId
     functionAppConfig: {
       deployment: {
         storage: {

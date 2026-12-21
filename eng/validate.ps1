@@ -58,6 +58,10 @@ function Test-DeploymentTemplates {
     finally {
         Remove-Item -LiteralPath $output.FullName
     }
+
+    foreach ($case in Get-ChildItem -Path deploy/tests -Recurse -Filter *.bicepparam) {
+        az bicep snapshot -f $case.FullName --mode Validate
+    }
 }
 
 Push-Location "$PSScriptRoot/.."

@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "17394842526826689544"
+      "templateHash": "16456534020670668646"
     }
   },
   "definitions": {
@@ -144,6 +144,20 @@
         "description": "Key Vault deployment target for certificates."
       }
     },
+    "virtualNetworkSubnetId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Resource ID of an existing subnet delegated to Microsoft.App/environments for outbound Function App traffic. Leave empty to disable virtual network integration."
+      }
+    },
+    "restrictStorageToSubnet": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Restrict storage to the integration subnet and enable Microsoft.Storage on it if no Storage service endpoint exists. Ignored without virtual network integration."
+      }
+    },
     "monitoring": {
       "$ref": "#/definitions/monitoringSettingsType",
       "defaultValue": {
@@ -200,6 +214,8 @@
     "createKeyVault": "[parameters('keyVault').createNew]",
     "createLogAnalyticsWorkspace": "[parameters('monitoring').createLogAnalyticsWorkspace]",
     "useUserAssignedIdentity": "[equals(parameters('managedIdentity').type, 'UserAssigned')]",
+    "useStorageEndpoint": "[and(not(empty(parameters('virtualNetworkSubnetId'))), parameters('restrictStorageToSubnet'))]",
+    "subnetIdParts": "[split(parameters('virtualNetworkSubnetId'), '/')]",
     "userAssignedIdentityResourceId": "[coalesce(tryGet(parameters('managedIdentity'), 'userAssignedResourceId'), '')]",
     "existingKeyVaultResourceId": "[coalesce(tryGet(parameters('keyVault'), 'resourceId'), '')]",
     "existingLogAnalyticsWorkspaceResourceId": "[coalesce(tryGet(parameters('monitoring'), 'logAnalyticsWorkspaceResourceId'), '')]",
@@ -283,6 +299,15 @@
       "resourceGroup": "[variables('userAssignedIdentityIdParts')[4]]",
       "name": "[variables('userAssignedIdentityIdParts')[8]]"
     },
+    "integrationSubnet": {
+      "condition": "[variables('useStorageEndpoint')]",
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "apiVersion": "2025-05-01",
+      "subscriptionId": "[variables('subnetIdParts')[2]]",
+      "resourceGroup": "[variables('subnetIdParts')[4]]",
+      "name": "[format('{0}/{1}', variables('subnetIdParts')[8], variables('subnetIdParts')[10])]"
+    },
     "storageAccount": {
       "type": "Microsoft.Storage/storageAccounts",
       "apiVersion": "2025-06-01",
@@ -296,8 +321,12 @@
       "properties": {
         "supportsHttpsTrafficOnly": true,
         "allowBlobPublicAccess": false,
-        "minimumTlsVersion": "TLS1_2"
-      }
+        "minimumTlsVersion": "TLS1_2",
+        "networkAcls": "[if(variables('useStorageEndpoint'), createObject('defaultAction', 'Deny', 'bypass', 'None', 'virtualNetworkRules', createArray(createObject('id', parameters('virtualNetworkSubnetId'), 'action', 'Allow'))), null())]"
+      },
+      "dependsOn": [
+        "storageEndpoint"
+      ]
     },
     "workspace": {
       "condition": "[variables('createLogAnalyticsWorkspace')]",
@@ -355,6 +384,7 @@
         "clientAffinityEnabled": false,
         "httpsOnly": true,
         "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('appServicePlanName'))]",
+        "virtualNetworkSubnetId": "[if(empty(parameters('virtualNetworkSubnetId')), null(), parameters('virtualNetworkSubnetId'))]",
         "functionAppConfig": {
           "deployment": {
             "storage": {
@@ -420,6 +450,85 @@
         },
         "enableRbacAuthorization": true
       }
+    },
+    "storageEndpoint": {
+      "condition": "[variables('useStorageEndpoint')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('storageEndpoint-{0}', uniqueString('storageEndpoint', deployment().name))]",
+      "subscriptionId": "[variables('subnetIdParts')[2]]",
+      "resourceGroup": "[variables('subnetIdParts')[4]]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "virtualNetworkName": {
+            "value": "[variables('subnetIdParts')[8]]"
+          },
+          "subnetName": {
+            "value": "[variables('subnetIdParts')[10]]"
+          },
+          "subnetProperties": "[if(variables('useStorageEndpoint'), createObject('value', reference('integrationSubnet')), createObject('value', createObject()))]"
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.48.1.52935",
+              "templateHash": "6047627723279809303"
+            }
+          },
+          "parameters": {
+            "virtualNetworkName": {
+              "type": "string"
+            },
+            "subnetName": {
+              "type": "string"
+            },
+            "subnetProperties": {
+              "type": "object"
+            }
+          },
+          "variables": {
+            "endpoints": "[coalesce(tryGet(parameters('subnetProperties'), 'serviceEndpoints'), createArray())]",
+            "services": "[map(variables('endpoints'), lambda('endpoint', toLower(lambdaVariables('endpoint').service)))]",
+            "hasStorageEndpoint": "[or(contains(variables('services'), 'microsoft.storage'), contains(variables('services'), 'microsoft.storage.global'))]"
+          },
+          "resources": [
+            {
+              "condition": "[not(variables('hasStorageEndpoint'))]",
+              "type": "Microsoft.Network/virtualNetworks/subnets",
+              "apiVersion": "2025-05-01",
+              "name": "[format('{0}/{1}', parameters('virtualNetworkName'), parameters('subnetName'))]",
+              "properties": {
+                "addressPrefix": "[tryGet(parameters('subnetProperties'), 'addressPrefix')]",
+                "addressPrefixes": "[tryGet(parameters('subnetProperties'), 'addressPrefixes')]",
+                "applicationGatewayIPConfigurations": "[tryGet(parameters('subnetProperties'), 'applicationGatewayIPConfigurations')]",
+                "defaultOutboundAccess": "[tryGet(parameters('subnetProperties'), 'defaultOutboundAccess')]",
+                "delegations": "[map(coalesce(tryGet(parameters('subnetProperties'), 'delegations'), createArray()), lambda('delegation', createObject('name', lambdaVariables('delegation').name, 'properties', createObject('serviceName', lambdaVariables('delegation').properties.serviceName))))]",
+                "ipAllocations": "[tryGet(parameters('subnetProperties'), 'ipAllocations')]",
+                "ipamPoolPrefixAllocations": "[tryGet(parameters('subnetProperties'), 'ipamPoolPrefixAllocations')]",
+                "natGateway": "[tryGet(parameters('subnetProperties'), 'natGateway')]",
+                "networkSecurityGroup": "[tryGet(parameters('subnetProperties'), 'networkSecurityGroup')]",
+                "privateEndpointNetworkPolicies": "[tryGet(parameters('subnetProperties'), 'privateEndpointNetworkPolicies')]",
+                "privateLinkServiceNetworkPolicies": "[tryGet(parameters('subnetProperties'), 'privateLinkServiceNetworkPolicies')]",
+                "routeTable": "[tryGet(parameters('subnetProperties'), 'routeTable')]",
+                "serviceEndpointPolicies": "[tryGet(parameters('subnetProperties'), 'serviceEndpointPolicies')]",
+                "serviceEndpoints": "[concat(map(variables('endpoints'), lambda('endpoint', createObject('service', lambdaVariables('endpoint').service, 'locations', tryGet(lambdaVariables('endpoint'), 'locations'), 'networkIdentifier', tryGet(lambdaVariables('endpoint'), 'networkIdentifier')))), createArray(createObject('service', 'Microsoft.Storage')))]",
+                "serviceGateway": "[tryGet(parameters('subnetProperties'), 'serviceGateway')]",
+                "sharingScope": "[tryGet(parameters('subnetProperties'), 'sharingScope')]"
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "integrationSubnet"
+      ]
     },
     "newKeyVaultRoleAssignment": {
       "condition": "[variables('createKeyVault')]",
