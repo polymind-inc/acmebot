@@ -59,11 +59,22 @@ function Test-DeploymentTemplates {
         Remove-Item -LiteralPath $output.FullName
     }
 
-    $resources = (Get-Content -Raw deploy/azuredeploy.json | ConvertFrom-Json).resources
-    if ('functionApp' -notin $resources.storageEndpoint.dependsOn -or
-        'storageEndpoint' -notin $resources.storageFirewall.dependsOn -or
-        'storageFirewall' -notin $resources.functionAppDeploy.dependsOn) {
-        throw 'Deploy VNet integration, Storage endpoint, storage firewall, and OneDeploy in that order.'
+    $deployment = Get-Content -Raw deploy/azuredeploy.json | ConvertFrom-Json
+    $resources = $deployment.resources
+    if ('storageEndpoint' -notin $resources.storageAccount.dependsOn -or
+        'storageAccount' -notin $resources.functionApp.dependsOn -or
+        $resources.storageAccount.properties.networkAcls -notlike '*restrictedStorageAcls*') {
+        throw 'Apply the subnet firewall when creating storage, after the endpoint and before the Function App.'
+    }
+
+    $acl = $deployment.variables.restrictedStorageAcls
+    if ($acl.defaultAction -ne 'Deny' -or $acl.bypass -ne 'None' -or $acl.virtualNetworkRules.Count -ne 1) {
+        throw 'Restricted storage must allow only the integration subnet.'
+    }
+    foreach ($rule in 'ipRules', 'ipv6Rules', 'resourceAccessRules') {
+        if ($acl.$rule -isnot [array] -or $acl.$rule.Count -ne 0) {
+            throw "Restricted storage must explicitly clear $rule."
+        }
     }
 
     foreach ($case in Get-ChildItem -Path deploy/tests -Recurse -Filter *.bicepparam) {
