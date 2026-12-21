@@ -74,6 +74,8 @@ The storage firewall denies access by default, allows only the selected subnet, 
 
 For direct deployments, `restrictStorageToSubnet` defaults to `true` and applies only when `virtualNetworkSubnetId` is set. Set it to `false` for **All networks**. Storage authentication is required in both modes.
 
+Disabling VNet integration alone does not reopen a previously restricted storage account. To remove the restriction, redeploy with the subnet still selected and choose **All networks**. Verify that the Function App can access storage before disabling integration.
+
 ### Monitoring
 
 The template creates Application Insights and can create or reuse a Log Analytics workspace. Application Insights receives function execution telemetry and outbound HTTP dependency telemetry through OpenTelemetry.

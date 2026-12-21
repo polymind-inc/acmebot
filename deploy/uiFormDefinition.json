@@ -1342,11 +1342,11 @@
               }
             },
             {
-              "name": "subnets",
+              "name": "virtualNetworkDetails",
               "type": "Microsoft.Solutions.ArmApiControl",
               "request": {
                 "method": "GET",
-                "path": "[if(and(equals(steps('networkingStep').integration, 'enabled'), not(empty(steps('networkingStep').virtualNetwork.id))), concat(steps('networkingStep').virtualNetwork.id, '/subnets?api-version=2024-05-01'), '')]"
+                "path": "[if(and(equals(steps('networkingStep').integration, 'enabled'), not(empty(steps('networkingStep').virtualNetwork.id))), concat(steps('networkingStep').virtualNetwork.id, '?api-version=2025-05-01'), '')]"
               }
             },
             {
@@ -1357,7 +1357,7 @@
               "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
               "constraints": {
                 "required": true,
-                "allowedValues": "[map(filter(coalesce(steps('networkingStep').subnets.value, parse('[]')), (subnet) => contains(map(coalesce(subnet.properties.delegations, parse('[]')), (delegation) => toLower(delegation.properties.serviceName)), 'microsoft.app/environments')), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.id, '\"}')))]"
+                "allowedValues": "[map(filter(coalesce(steps('networkingStep').virtualNetworkDetails.properties.subnets, parse('[]')), (subnet) => contains(map(coalesce(subnet.properties.delegations, parse('[]')), (delegation) => toLower(delegation.properties.serviceName)), 'microsoft.app/environments')), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.id, '\"}')))]"
               }
             },
             {

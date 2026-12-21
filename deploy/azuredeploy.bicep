@@ -395,7 +395,8 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
     supportsHttpsTrafficOnly: true
     allowBlobPublicAccess: false
     minimumTlsVersion: 'TLS1_2'
-    networkAcls: useStorageEndpoint ? {
+    // Only an explicit All networks selection should reopen previously restricted storage.
+    networkAcls: empty(virtualNetworkSubnetId) ? null : restrictStorageToSubnet ? {
       defaultAction: 'Deny'
       bypass: 'None'
       virtualNetworkRules: [
@@ -404,7 +405,10 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
           action: 'Allow'
         }
       ]
-    } : null
+    } : {
+      defaultAction: 'Allow'
+      virtualNetworkRules: []
+    }
   }
 
   resource blobServices 'blobServices' = {

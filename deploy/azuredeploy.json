@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "16456534020670668646"
+      "templateHash": "3251515340204093202"
     }
   },
   "definitions": {
@@ -322,7 +322,7 @@
         "supportsHttpsTrafficOnly": true,
         "allowBlobPublicAccess": false,
         "minimumTlsVersion": "TLS1_2",
-        "networkAcls": "[if(variables('useStorageEndpoint'), createObject('defaultAction', 'Deny', 'bypass', 'None', 'virtualNetworkRules', createArray(createObject('id', parameters('virtualNetworkSubnetId'), 'action', 'Allow'))), null())]"
+        "networkAcls": "[if(empty(parameters('virtualNetworkSubnetId')), null(), if(parameters('restrictStorageToSubnet'), createObject('defaultAction', 'Deny', 'bypass', 'None', 'virtualNetworkRules', createArray(createObject('id', parameters('virtualNetworkSubnetId'), 'action', 'Allow'))), createObject('defaultAction', 'Allow', 'virtualNetworkRules', createArray())))]"
       },
       "dependsOn": [
         "storageEndpoint"
