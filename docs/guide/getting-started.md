@@ -39,7 +39,8 @@ Open [Deployment](./deployment) and select **Deploy to Azure**. During deploymen
 4. Configure a DNS provider for DNS-01 or select **None (prevalidated authorization)** if your CA validates domains outside ACME.
 5. Choose a system-assigned or user-assigned managed identity.
 6. Create a new Key Vault or select an existing one.
-7. Create a new Log Analytics workspace or select an existing one.
+7. To use [virtual network integration](./deployment#networking), create or select a virtual network and subnet. The template restricts storage access to that subnet. It configures the `Microsoft.App/environments` delegation and Storage service endpoint only on new subnets. Existing subnets must already have both.
+8. Create a new Log Analytics workspace or select an existing one.
 
 The template creates the Function App, Flex Consumption plan, Storage account, Application Insights resource, and required app settings.
 

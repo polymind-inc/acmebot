@@ -49,6 +49,41 @@ For an existing vault, confirm that:
 - The Function App identity can create, merge, update, read, and list certificates.
 - Any downstream application identity has the permissions it needs to read or import the certificate.
 
+### Networking
+
+Virtual network integration is disabled by default. Enable it to reach private resources such as an existing Key Vault. Integration routes all outbound Function App traffic through the virtual network. It leaves inbound access to the dashboard and API unchanged.
+
+1. Register `Microsoft.App` in the deployment subscription. Use a subnet of size `/27` or larger. Keep private endpoints and Container Apps environments on separate subnets.
+2. Select **Enabled**. The template automatically [restricts storage access](#storage-account-network-access) to the integration subnet.
+3. Choose a network in the deployment subscription and region.
+   - **New virtual network**. Create a network in the deployment resource group. **Prefixed** suggests `vnet-<prefix>` for the network. With **Custom**, enter the network name in the picker. In both modes, the subnet name defaults to `snet-integration`. Select **Edit subnet** to change it. Review the address ranges before deploying.
+   - **Existing virtual network**. Select a subnet already delegated to `Microsoft.App/environments` with a `Microsoft.Storage` or `Microsoft.Storage.Global` service endpoint. The template leaves existing subnets unchanged. To add a subnet to an existing network, deploy directly with ARM or Bicep.
+4. Select **Use the system DNS resolver for DNS challenge checks** if your network blocks Google Public DNS or your validation zone is private. This sets `Acmebot__UseSystemNameServer=true`.
+
+The deploying identity needs permission to read the network and join the subnet. Creating a subnet also requires subnet write permission and permission to create deployments in the virtual network's resource group. Creating a network requires virtual network write permission.
+
+For direct ARM or Bicep deployments, supply the full target subnet resource ID in `virtualNetworkSubnetId`. To create a subnet, also set `newSubnetAddressPrefix` (for example, `10.0.1.0/24`). To create its virtual network as well, set `newVirtualNetworkAddressPrefixes` (for example, `["10.0.0.0/16"]`).
+
+If a network or subnet with the same resource ID already exists, the template skips its creation. Verify the address range, delegation, and service endpoint before reusing a subnet.
+
+Check routing, firewall rules, and DNS before deploying. Allow access to GitHub Releases and Blob Storage for deployment and updates, and to the CA, DNS provider, Azure Storage, Key Vault, and Azure Monitor at runtime. For a private Key Vault, ensure its hostname resolves to the private endpoint from the selected network. See [Azure Functions networking options](https://learn.microsoft.com/azure/azure-functions/functions-networking-options).
+
+#### Storage account network access
+
+When creating a subnet, the template delegates it to `Microsoft.App/environments` and enables the `Microsoft.Storage` service endpoint. For an existing subnet, missing prerequisites can cause deployment to fail.
+
+Once the endpoint is ready, the template creates the storage account with the subnet restriction already in effect, then integrates the Function App with the subnet.
+
+::: warning Existing installations
+The standard template does not stage network changes for a running Function App. Enabling integration or switching subnets changes the storage firewall before the app moves to the selected subnet. This can interrupt access to runtime data and ACME state. If the app update fails, storage access can remain blocked. Plan a separate migration for an existing installation.
+:::
+
+The deploying identity also needs `Microsoft.Network/virtualNetworks/subnets/joinViaServiceEndpoint/action` on the subnet. See [Azure Storage virtual network rules](https://learn.microsoft.com/azure/storage/common/storage-network-security-virtual-networks).
+
+If you enable a [service endpoint](https://learn.microsoft.com/azure/virtual-network/virtual-network-service-endpoints-overview) on an existing subnet, check other apps that rely on public IP rules first. The change affects the source addresses that Storage sees for the entire subnet.
+
+The storage firewall denies access by default and allows only the selected subnet. Storage authentication is still required. Redeploying with VNet integration removes other subnet rules, IPv4 and IPv6 rules, resource instance rules, and trusted service exceptions. This covers deployment packages, Functions runtime data, and ACME state. Key Vault and Function App inbound access are unchanged.
+
 ### Monitoring
 
 The template creates Application Insights and can create or reuse a Log Analytics workspace. Application Insights receives function execution telemetry and outbound HTTP dependency telemetry through OpenTelemetry.
@@ -100,7 +135,7 @@ For example, include this entry in the `parameters` object of an ARM parameters 
 }
 ```
 
-Earlier template versions accepted an array directly. If your deployment still passes one, wrap it as `{ "settings": [...] }`. The portal deployment form always passes an empty `settings` array and has no field for custom values.
+Earlier template versions accepted an array directly. If your deployment still passes one, wrap it as `{ "settings": [...] }`. The portal deployment form has no field for custom values. It passes an empty `settings` array unless you select the system DNS resolver in [Networking](#networking).
 
 Azure Resource Manager treats the entire object as sensitive and does not retain its values in deployment parameter history. If a parent template forwards secret values, its input parameters must also be secure. Keep secrets out of committed parameter files and command-line arguments, and prefer App Service Key Vault references for secret app settings. See [Deployment Parameters](../reference/security#deployment-parameters) for security boundaries and handling values passed through earlier template versions.
 

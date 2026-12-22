@@ -24,6 +24,15 @@ param keyVault keyVaultSettingsType = {
   createNew: true
 }
 
+@description('Full resource ID of the integration subnet. Storage access is restricted to this subnet. Existing subnets must already have the Microsoft.App/environments delegation and a Storage service endpoint. Leave empty to disable integration.')
+param virtualNetworkSubnetId string = ''
+
+@description('Address space for a new virtual network. Leave empty to use an existing network.')
+param newVirtualNetworkAddressPrefixes string[] = []
+
+@description('IPv4 CIDR for a new integration subnet. Leave empty to use an existing subnet.')
+param newSubnetAddressPrefix string = ''
+
 @description('Monitoring configuration for Application Insights and Log Analytics.')
 param monitoring monitoringSettingsType = {
   createLogAnalyticsWorkspace: true
@@ -95,6 +104,8 @@ var stateStorageContainerName = 'acmebot-state'
 var createKeyVault = keyVault.createNew
 var createLogAnalyticsWorkspace = monitoring.createLogAnalyticsWorkspace
 var useUserAssignedIdentity = managedIdentity.type == 'UserAssigned'
+var integrateSubnet = !empty(virtualNetworkSubnetId)
+var subnetIdParts = split(virtualNetworkSubnetId, '/')
 
 var userAssignedIdentityResourceId = managedIdentity.?userAssignedResourceId ?? ''
 var existingKeyVaultResourceId = keyVault.?resourceId ?? ''
@@ -357,8 +368,37 @@ var acmebotAppSettings = concat([
 
 var functionPrincipalId = useUserAssignedIdentity ? userAssignedIdentity.?properties.principalId ?? '' : functionApp.identity.principalId
 
+module createNetwork 'modules/create_network.bicep' = if (integrateSubnet && !empty(newSubnetAddressPrefix)) {
+  scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
+  params: {
+    location: location
+    virtualNetworkName: subnetIdParts[8]
+    addressPrefixes: newVirtualNetworkAddressPrefixes
+    subnetName: subnetIdParts[10]
+    subnetPrefix: newSubnetAddressPrefix
+    tags: tagsByResource[?'Microsoft.Network/virtualNetworks'] ?? {}
+  }
+}
+
+var restrictedStorageAcls = {
+  defaultAction: 'Deny'
+  bypass: 'None'
+  ipRules: []
+  ipv6Rules: []
+  resourceAccessRules: []
+  virtualNetworkRules: [
+    {
+      id: virtualNetworkSubnetId
+      action: 'Allow'
+    }
+  ]
+}
+
 resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
   name: storageAccountName
+  dependsOn: [
+    createNetwork
+  ]
   location: location
   kind: 'StorageV2'
   tags: storageAccountTags
@@ -369,6 +409,7 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
     supportsHttpsTrafficOnly: true
     allowBlobPublicAccess: false
     minimumTlsVersion: 'TLS1_2'
+    networkAcls: integrateSubnet ? restrictedStorageAcls : null
   }
 
   resource blobServices 'blobServices' = {
@@ -451,6 +492,7 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
     clientAffinityEnabled: false
     httpsOnly: true
     serverFarmId: appServicePlan.id
+    virtualNetworkSubnetId: empty(virtualNetworkSubnetId) ? null : virtualNetworkSubnetId
     functionAppConfig: {
       deployment: {
         storage: {
@@ -482,16 +524,6 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
   }
 }
 
-resource functionAppDeploy 'Microsoft.Web/sites/extensions@2025-03-01' = {
-  parent: functionApp
-  name: 'onedeploy'
-  #disable-next-line BCP187
-  properties: {
-    packageUri: appPackageUri
-    type: 'zip'
-  }
-}
-
 resource newKeyVault 'Microsoft.KeyVault/vaults@2025-05-01' = if (createKeyVault) {
   name: newKeyVaultName
   location: location
@@ -518,6 +550,22 @@ module existingKeyVaultRoleAssignment 'modules/keyvault_rbac.bicep' = if (!creat
   params: {
     keyVaultName: existingKeyVaultIdParts[8]
     principalId: functionPrincipalId
+  }
+}
+
+resource functionAppDeploy 'Microsoft.Web/sites/extensions@2025-03-01' = {
+  parent: functionApp
+  name: 'onedeploy'
+  dependsOn: [
+    storageAccount::blobServices::deploymentContainer
+    storageAccount::blobServices::stateContainer
+    newKeyVaultRoleAssignment
+    existingKeyVaultRoleAssignment
+  ]
+  #disable-next-line BCP187
+  properties: {
+    packageUri: appPackageUri
+    type: 'zip'
   }
 }
 
