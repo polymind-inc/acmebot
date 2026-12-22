@@ -1344,9 +1344,10 @@
             {
               "name": "virtualNetworkDetails",
               "type": "Microsoft.Solutions.ArmApiControl",
+              "condition": "[and(equals(steps('networkingStep').integration, 'enabled'), not(empty(steps('networkingStep').virtualNetwork.id)))]",
               "request": {
                 "method": "GET",
-                "path": "[if(and(equals(steps('networkingStep').integration, 'enabled'), not(empty(steps('networkingStep').virtualNetwork.id))), concat(steps('networkingStep').virtualNetwork.id, '?api-version=2025-05-01'), '')]"
+                "path": "[concat(steps('networkingStep').virtualNetwork.id, '?api-version=2025-05-01')]"
               }
             },
             {
