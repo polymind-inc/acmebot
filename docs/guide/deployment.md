@@ -35,7 +35,7 @@ If your CA validates domains outside ACME, choose **None (prevalidated authoriza
 The Function App can use either:
 
 - A system-assigned managed identity for a single deployment.
-- A user-assigned managed identity for a stable identity across redeployments or multiple apps.
+- A user-assigned managed identity for a stable identity across app recreation or multiple apps.
 
 For a user-assigned identity, Acmebot sets `Acmebot__ManagedIdentityClientId` as the app-wide identity.
 
@@ -96,13 +96,7 @@ To use the system DNS resolver, add `Acmebot__UseSystemNameServer` to [`addition
 With integration enabled, the storage account denies network access by default and allows only the integration subnet. It holds the deployment package, Functions runtime data, and ACME state. Requests from the subnet must still be authenticated. This setting does not change network access to Key Vault.
 
 - **Access from other networks:** you cannot browse or back up the storage data from the Azure portal or your computer unless you allow that network. To connect temporarily, add a rule for your IP address and remove it when you finish.
-- **Redeployment with integration enabled:** the template removes other subnet rules, IP rules, resource instance rules, and trusted service exceptions, including rules that you added.
-- **Redeployment with integration disabled:** the template does not specify storage network rules. Check the storage account's **Networking** settings afterward. If access is still restricted to the subnet, the Function App cannot reach its storage.
 - **Existing subnets:** enabling a [service endpoint](https://learn.microsoft.com/azure/virtual-network/virtual-network-service-endpoints-overview) changes the source addresses that Storage sees for the entire subnet. First check for other apps that rely on public IP rules.
-
-::: warning Existing installations
-Do not use the standard template to enable integration or switch subnets for a running Function App. It changes the storage firewall before the app moves to the selected subnet, which can interrupt access to runtime data and ACME state. If the app update then fails, storage access can remain blocked. Plan a separate migration instead.
-:::
 
 For more information, see [Azure Functions networking options](https://learn.microsoft.com/azure/azure-functions/functions-networking-options) and [Azure Storage virtual network rules](https://learn.microsoft.com/azure/storage/common/storage-network-security-virtual-networks).
 
