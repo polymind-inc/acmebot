@@ -55,7 +55,7 @@ Virtual network integration is disabled by default. Enable it to reach private r
 
 1. Register `Microsoft.App` in the deployment subscription. Prepare a subnet of size `/27` or larger delegated to `Microsoft.App/environments`. Keep private endpoints and Container Apps environments on separate subnets.
 2. Select **Enabled** and choose **Storage account network access**. The default, **Integration subnet only**, [enables a Storage service endpoint](#storage-account-network-access) if needed. Choose **All networks** to integrate the Function App without restricting storage or adding an endpoint.
-3. Choose an existing virtual network in the deployment subscription and region. The subnet list shows only subnets with the required delegation. The deploying identity needs permission to read the network and join the subnet.
+3. Select an existing virtual network in the deployment subscription and region, then choose the integration subnet. The portal may offer to create a network or show subnets with other delegations. This template only uses existing networks. Check the subnet resource ID and confirm the subnet is delegated to `Microsoft.App/environments`. The deploying identity needs permission to read the network and join the subnet.
 4. Select **Use the system DNS resolver for DNS challenge checks** if your network blocks Google Public DNS or your validation zone is private. This sets `Acmebot__UseSystemNameServer=true`.
 
 For direct ARM or Bicep deployments, supply the full subnet resource ID in `virtualNetworkSubnetId`. Omit it or pass an empty string to disable integration. The template uses the existing subnet without creating or changing its delegation.

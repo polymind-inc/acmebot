@@ -7,6 +7,14 @@ param subnetProperties object
 var endpoints = subnetProperties.?serviceEndpoints ?? []
 var services = map(endpoints, endpoint => toLower(endpoint.service))
 var hasStorageEndpoint = contains(services, 'microsoft.storage') || contains(services, 'microsoft.storage.global')
+var delegations = subnetProperties.?delegations ?? []
+var delegatedServices = map(delegations, delegation => toLower(delegation.properties.serviceName))
+var writableDelegations = map(delegations, delegation => {
+  name: delegation.name
+  properties: {
+    serviceName: delegation.properties.serviceName
+  }
+})
 
 // Subnet PUT replaces the writable settings. Keep references and omit service-managed state.
 resource subnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' = if (!hasStorageEndpoint) {
@@ -16,12 +24,10 @@ resource subnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' = if (!ha
     addressPrefixes: subnetProperties.?addressPrefixes
     applicationGatewayIPConfigurations: subnetProperties.?applicationGatewayIPConfigurations
     defaultOutboundAccess: subnetProperties.?defaultOutboundAccess
-    delegations: map(subnetProperties.?delegations ?? [], delegation => {
-      name: delegation.name
-      properties: {
-        serviceName: delegation.properties.serviceName
-      }
-    })
+    // VirtualNetworkCombo filters on size only. Never modify a subnet without the Flex delegation.
+    delegations: contains(delegatedServices, 'microsoft.app/environments')
+      ? writableDelegations
+      : fail('Select a subnet delegated to Microsoft.App/environments')
     ipAllocations: subnetProperties.?ipAllocations
     ipamPoolPrefixAllocations: subnetProperties.?ipamPoolPrefixAllocations
     natGateway: subnetProperties.?natGateway

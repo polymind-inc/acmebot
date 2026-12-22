@@ -1332,34 +1332,45 @@
             },
             {
               "name": "virtualNetwork",
-              "type": "Microsoft.Solutions.ResourceSelector",
-              "label": "Virtual network",
-              "resourceType": "Microsoft.Network/virtualNetworks",
-              "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
+              "type": "Microsoft.Network.VirtualNetworkCombo",
+              "label": {
+                "virtualNetwork": "Virtual network (existing only)",
+                "subnets": "Subnets"
+              },
+              "toolTip": {
+                "virtualNetwork": "Select an existing virtual network in the deployment region.",
+                "subnets": "Select a /27 or larger subnet delegated to Microsoft.App/environments."
+              },
               "scope": {
                 "subscriptionId": "[steps('basics').resourceScope.subscription.subscriptionId]",
+                "resourceGroupName": "[steps('basics').resourceScope.resourceGroup.name]",
                 "location": "[steps('basics').resourceScope.location.name]"
-              }
+              },
+              "constraints": {
+                "minAddressPrefixSize": "/27"
+              },
+              "subnets": {
+                "integration": {
+                  "label": "Integration subnet",
+                  "constraints": {
+                    "minAddressPrefixSize": "/27"
+                  }
+                }
+              },
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
             },
             {
-              "name": "virtualNetworkDetails",
-              "type": "Microsoft.Solutions.ArmApiControl",
-              "condition": "[and(equals(steps('networkingStep').integration, 'enabled'), not(empty(steps('networkingStep').virtualNetwork.id)))]",
-              "request": {
-                "method": "GET",
-                "path": "[concat(steps('networkingStep').virtualNetwork.id, '?api-version=2025-05-01')]"
-              }
-            },
-            {
-              "name": "subnet",
-              "type": "Microsoft.Common.DropDown",
-              "label": "Integration subnet",
-              "toolTip": "Choose a /27 or larger subnet delegated to Microsoft.App/environments.",
-              "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
+              "name": "subnetId",
+              "type": "Microsoft.Common.TextBox",
+              "label": "Integration subnet resource ID",
+              "readOnly": true,
+              "placeholder": "Select an existing virtual network and subnet",
+              "defaultValue": "[if(and(equals(steps('networkingStep').virtualNetwork.newOrExisting, 'existing'), not(empty(steps('networkingStep').virtualNetwork.subnets.integration.name))), concat('/subscriptions/', steps('basics').resourceScope.subscription.subscriptionId, '/resourceGroups/', steps('networkingStep').virtualNetwork.resourceGroup, '/providers/Microsoft.Network/virtualNetworks/', steps('networkingStep').virtualNetwork.name, '/subnets/', steps('networkingStep').virtualNetwork.subnets.integration.name), '')]",
               "constraints": {
                 "required": true,
-                "allowedValues": "[map(filter(coalesce(steps('networkingStep').virtualNetworkDetails.properties.subnets, parse('[]')), (subnet) => contains(map(coalesce(subnet.properties.delegations, parse('[]')), (delegation) => toLower(delegation.properties.serviceName)), 'microsoft.app/environments')), (item) => parse(concat('{\"label\":\"', item.name, '\",\"value\":\"', item.id, '\"}')))]"
-              }
+                "validationMessage": "Select an existing virtual network and subnet. This template does not create networks."
+              },
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
             },
             {
               "name": "useSystemNameServer",
@@ -1551,7 +1562,7 @@
           "createNew": "[equals(steps('keyvaultStep').createNew, 'create')]",
           "resourceId": "[if(equals(steps('keyvaultStep').createNew, 'existing'), steps('keyvaultStep').keyVaultSelector.id, '')]"
         },
-        "virtualNetworkSubnetId": "[if(equals(steps('networkingStep').integration, 'enabled'), steps('networkingStep').subnet, '')]",
+        "virtualNetworkSubnetId": "[if(equals(steps('networkingStep').integration, 'enabled'), steps('networkingStep').subnetId, '')]",
         "restrictStorageToSubnet": "[and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').storageAccess, 'subnet'))]",
         "monitoring": {
           "createLogAnalyticsWorkspace": "[equals(steps('loggingStep').createNew, 'create')]",

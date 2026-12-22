@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "8517803646144248469"
+      "templateHash": "12219476923972313413"
     }
   },
   "definitions": {
@@ -492,7 +492,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.48.1.52935",
-              "templateHash": "6047627723279809303"
+              "templateHash": "15795211756753080949"
             }
           },
           "parameters": {
@@ -509,7 +509,10 @@
           "variables": {
             "endpoints": "[coalesce(tryGet(parameters('subnetProperties'), 'serviceEndpoints'), createArray())]",
             "services": "[map(variables('endpoints'), lambda('endpoint', toLower(lambdaVariables('endpoint').service)))]",
-            "hasStorageEndpoint": "[or(contains(variables('services'), 'microsoft.storage'), contains(variables('services'), 'microsoft.storage.global'))]"
+            "hasStorageEndpoint": "[or(contains(variables('services'), 'microsoft.storage'), contains(variables('services'), 'microsoft.storage.global'))]",
+            "delegations": "[coalesce(tryGet(parameters('subnetProperties'), 'delegations'), createArray())]",
+            "delegatedServices": "[map(variables('delegations'), lambda('delegation', toLower(lambdaVariables('delegation').properties.serviceName)))]",
+            "writableDelegations": "[map(variables('delegations'), lambda('delegation', createObject('name', lambdaVariables('delegation').name, 'properties', createObject('serviceName', lambdaVariables('delegation').properties.serviceName))))]"
           },
           "resources": [
             {
@@ -522,7 +525,7 @@
                 "addressPrefixes": "[tryGet(parameters('subnetProperties'), 'addressPrefixes')]",
                 "applicationGatewayIPConfigurations": "[tryGet(parameters('subnetProperties'), 'applicationGatewayIPConfigurations')]",
                 "defaultOutboundAccess": "[tryGet(parameters('subnetProperties'), 'defaultOutboundAccess')]",
-                "delegations": "[map(coalesce(tryGet(parameters('subnetProperties'), 'delegations'), createArray()), lambda('delegation', createObject('name', lambdaVariables('delegation').name, 'properties', createObject('serviceName', lambdaVariables('delegation').properties.serviceName))))]",
+                "delegations": "[if(contains(variables('delegatedServices'), 'microsoft.app/environments'), variables('writableDelegations'), fail('Select a subnet delegated to Microsoft.App/environments'))]",
                 "ipAllocations": "[tryGet(parameters('subnetProperties'), 'ipAllocations')]",
                 "ipamPoolPrefixAllocations": "[tryGet(parameters('subnetProperties'), 'ipamPoolPrefixAllocations')]",
                 "natGateway": "[tryGet(parameters('subnetProperties'), 'natGateway')]",
