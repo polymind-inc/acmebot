@@ -64,7 +64,7 @@ Accept: application/json
 }
 ```
 
-This endpoint requires authentication and no app role, including when `Acmebot__RequireAppRoles=true`. Unauthenticated requests return `401 Unauthorized`. The response contains no account URL or private key material. Acmebot retains the account URL internally for ACME requests and future persistent-record generation; users do not need to copy it. Clients consuming the former `accountUri` response field must stop relying on it.
+This endpoint requires authentication and no app role, including when `Acmebot__RequireAppRoles=true`. Unauthenticated requests return `401 Unauthorized`. The response contains no account URL or private key material.
 
 `directoryUrl` is the configured `Acmebot__Endpoint`. `caaIdentities` comes from the ACME directory metadata and is an empty array when the CA does not advertise it. These identities do not establish DNS-PERSIST-01 support.
 
@@ -72,7 +72,7 @@ This endpoint requires authentication and no app role, including when `Acmebot__
 
 The first successful call registers an ACME account and saves its key and account state when no account exists yet, even if this deployment has never issued a certificate. Configure the contact email and any required external account binding credentials before calling it. No DNS records are changed and no certificate order is created.
 
-The dashboard's **Account** panel uses this endpoint. See the [DNS-PERSIST-01 operating model](/guide/dns-persist-01) for current limitations.
+The dashboard's **Account** panel uses this endpoint. See [DNS-PERSIST-01](/guide/dns-persist-01) for current limitations.
 
 ## Operation Lifecycle
 
@@ -98,15 +98,29 @@ Accept: application/json
   "dnsNames": ["*.example.com"],
   "dnsProviderName": "Azure DNS",
   "keyType": "RSA",
-  "keySize": 2048,
+  "keySize": 2048
+}
+```
+
+This request also sets optional fields:
+
+```json
+{
+  "certificateName": "www-example-com",
+  "dnsNames": ["www.example.com"],
+  "dnsProviderName": "Azure DNS",
+  "keyType": "EC",
+  "keyCurveName": "P-256",
   "reuseKey": false,
-  "dnsAlias": "acme-validation.example.net",
+  "dnsAlias": "www.acme-validation.example.net",
   "profile": "tlsserver",
   "tags": {
     "owner": "platform"
   }
 }
 ```
+
+Set `dnsAlias` only after creating the required CNAME record, and `profile` only to a value your CA advertises.
 
 ### Request Fields
 
@@ -116,7 +130,7 @@ Accept: application/json
 | `dnsNames` | Yes | ASCII/punycode DNS names to include in the certificate. Omit trailing dots. Wildcards are allowed only as the leftmost label. |
 | `dnsProviderName` | Unless `usePrevalidatedAuthorization=true` | Provider display name, such as `Azure DNS` or `Cloudflare`. When `dnsAlias` is set, this provider must manage the DNS alias zone. Ignored when using prevalidated authorization. |
 | `usePrevalidatedAuthorization` | No | Defaults to `false`. Use only authorization already validated by the configured CA, without DNS provider access or DNS challenge processing. Saved for manual and automatic renewal. |
-| `keyType` | Yes | `RSA`, `RSA-HSM`, `EC`, or `EC-HSM`. The `-HSM` variants require a Premium-tier Key Vault and are only available through the API and CLI — the dashboard's Add Certificate dialog does not offer them. Certificates issued with an HSM key type still display correctly in the dashboard's list and details views. |
+| `keyType` | Yes | `RSA`, `RSA-HSM`, `EC`, or `EC-HSM`. The `-HSM` variants require a Premium-tier Key Vault and are available only through the API and CLI. The dashboard's Issue Certificate form does not offer them, but it displays certificates that use them. |
 | `keySize` | For RSA/RSA-HSM | `2048`, `3072`, or `4096`. |
 | `keyCurveName` | For EC/EC-HSM | `P-256`, `P-384`, `P-521`, or `P-256K`. |
 | `reuseKey` | No | Whether Key Vault should reuse the certificate key. |
@@ -236,6 +250,17 @@ Returns automatic renewal status for certificates visible to Acmebot.
 ]
 ```
 
+`nextCheck` and `lastCheckedAt` are `null` when no value is available. `statusKind` groups the `status` values:
+
+| `statusKind` | `status` | Meaning |
+| --- | --- | --- |
+| `scheduled` | `Scheduled` | Waiting until `nextCheck`. |
+| `active` | `Renewing` | Automatic renewal is in progress. |
+| `pending` | `Not scheduled`, `Checking` | Waiting for the daily timer to start the scheduler, or refreshing the status. |
+| `attention` | `Retrying`, `Stopped`, `Needs attention` | Renewal failed and will be retried, or the scheduler is not running. See `message`. |
+| `disabled` | `Disabled` | The certificate is disabled, so automatic renewal is paused. |
+| `neutral` | `Not managed` | The certificate is not managed by the current Acmebot endpoint. |
+
 ## Manual Renewal
 
 ```http
@@ -266,7 +291,9 @@ Common statuses:
 
 | Status | Meaning |
 | --- | --- |
+| `400` | Request validation failed or operation instance was not found. |
 | `401` | Request is not authenticated. |
 | `403` | User does not have the required app role. |
-| `400` | Request validation failed or operation instance was not found. |
+| `404` | The certificate to renew or revoke was not found. |
+| `409` | The certificate is not managed by Acmebot, or a certificate to revoke was issued through another ACME endpoint. |
 | `500` | Operation failed unexpectedly. |

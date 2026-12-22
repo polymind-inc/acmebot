@@ -1,28 +1,25 @@
 # Acmebot.Acme.Sample
 
-`Acmebot.Acme` を使って ACME アカウント作成、オーダー作成、チャレンジ応答、証明書取得までを試せるコンソールアプリケーションです。
+A console application that uses `Acmebot.Acme` to create an ACME account and order, respond to challenges, and download the issued certificate.
 
-## 実行例
+## Usage
 
-```powershell
-dotnet run --project Acmebot.Acme.Sample -- \
-  --email admin@example.com \
-  --domain example.com \
-  --domain www.example.com \
-  --challenge dns-01 \
-  --output artifacts
+Run from the repository root:
+
+```shell
+dotnet run --project samples/Acmebot.Acme.Sample -- --email admin@example.com --domain example.com --domain www.example.com --challenge dns-01 --output artifacts
 ```
 
-## オプション
+## Options
 
-- `--email`: ACME アカウントの連絡先メールアドレス
-- `--domain`: 証明書を発行したいドメイン。複数指定可
-- `--challenge`: `dns-01` または `http-01`。既定値は `dns-01`
-- `--directory`: ACME ディレクトリ URL。既定値は Let's Encrypt Staging
-- `--output`: 鍵と証明書の出力先ディレクトリ。既定値は `output`
-- `--poll-interval`: ポーリング間隔(秒)。既定値は `5`
+- `--email`: Contact email address for the ACME account.
+- `--domain`: Domain to include in the certificate. Repeat it to add more domains.
+- `--challenge`: `dns-01` or `http-01`. Defaults to `dns-01`.
+- `--directory`: ACME directory URL. Defaults to Let's Encrypt staging.
+- `--output`: Output directory for keys and certificates. Defaults to `output`.
+- `--poll-interval`: Polling interval in seconds. Defaults to `5`.
 
-## 注意
+## Notes
 
-- チャレンジの公開は自動化していません。表示された内容を DNS または HTTP に反映してから Enter を押してください。
-- 既定値は Let's Encrypt Staging です。本番利用時は `--directory` を明示してください。
+- The sample does not publish challenge responses. Add the displayed value to DNS or your HTTP server, then press Enter.
+- Certificates from the default staging directory are not publicly trusted. Set `--directory` explicitly for production.

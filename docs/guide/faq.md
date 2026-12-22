@@ -8,7 +8,11 @@ description: "Frequently asked questions about Acmebot: ARI-aware automatic rene
 
 Acmebot checks daily for eligible certificates. Each certificate follows its own renewal schedule based on ACME Renewal Information (ARI) or the configured lifetime threshold. See [Scheduled renewal](./operations#scheduled-renewal) for the default threshold and how to change it.
 
-Azure Functions timer schedules run in UTC unless the hosting plan supports `WEBSITE_TIME_ZONE`.
+Timer schedules run in UTC.
+
+::: warning
+Do not set `WEBSITE_TIME_ZONE` or `TZ` on the default Flex Consumption deployment: they are [not supported on that plan](https://learn.microsoft.com/azure/azure-functions/functions-app-settings#website_time_zone) and can cause SSL and metrics problems.
+:::
 
 ## What makes Acmebot's ARI support useful for many certificates?
 
@@ -25,6 +29,8 @@ Yes. Acmebot stores the certificate in Key Vault, and multiple services can cons
 ## How do I remove a certificate from Acmebot management?
 
 Delete it from Key Vault. If it must also be revoked at the certificate authority, revoke it from the dashboard or HTTP API before deleting it. Revocation also disables the current Key Vault certificate version.
+
+A deleted certificate stays in the soft-deleted state for the vault's retention period, which is 90 days by default. You cannot issue a certificate with the same name during that time unless you recover or purge the deleted one. If purge protection is enabled, you cannot purge it early. See [Key Vault soft-delete](https://learn.microsoft.com/azure/key-vault/general/soft-delete-overview).
 
 ## How do I reinstall or upgrade Acmebot without losing certificates?
 

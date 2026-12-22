@@ -32,7 +32,11 @@ v5 does not store the package URL in `WEBSITE_RUN_FROM_PACKAGE`. The v5 GitHub R
 
 Unlike v4, the v5 ACME client requires the full directory URL in `Acmebot:Endpoint`. The migration template preserves this value, so update it explicitly as part of the steps below. For Let's Encrypt the correct value is `https://acme-v02.api.letsencrypt.org/directory`. For other CAs, use their full directory URL; the path is CA-specific.
 
-The migration preserves existing app settings. Do not remove `WEBSITE_CONTENTAZUREFILECONNECTIONSTRING` or `WEBSITE_CONTENTSHARE` during an in-place migration; when those settings exist, v5 continues to use the existing Azure Files content share for ACME account state.
+The migration preserves existing app settings, except that it removes `FUNCTIONS_INPROC_NET8_ENABLED`, which applies only to the .NET in-process worker.
+
+::: warning
+Do not remove `WEBSITE_CONTENTAZUREFILECONNECTIONSTRING` or `WEBSITE_CONTENTSHARE` during an in-place migration; when those settings exist, v5 continues to use the existing Azure Files content share for ACME account state.
+:::
 
 The migration template does not recreate the Function App, App Service plan, Storage account, Key Vault, Application Insights, or Log Analytics workspace. To move to the new v5 default architecture on Flex Consumption, deploy a new v5 environment instead of using the in-place migration.
 
@@ -63,12 +67,12 @@ az functionapp config appsettings list \
 The automatic migration uses the ARM template in `deploy/migrate`. The template asks for the existing Function App, preserves current app settings, switches `WEBSITE_RUN_FROM_PACKAGE` to `1`, applies the v5 worker and .NET site runtime settings, and deploys the latest package from GitHub Releases.
 
 <div class="deploy-buttons">
-  <a href="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fmigrate%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fmigrate%2FuiFormDefinition.json">Azure Public</a>
+  <a href="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fmigrate%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fmigrate%2FuiFormDefinition.json">Migrate to v5</a>
 </div>
 
 ### Portal Steps
 
-1. Open the Azure Public migration template.
+1. Select **Migrate to v5** to open the migration template in the Azure portal.
 2. Select the subscription that contains the existing Function App.
 3. Select the existing Acmebot v4 Function App.
 4. Review and create the deployment.
@@ -113,13 +117,18 @@ az functionapp config appsettings set \
   --settings "Acmebot:Endpoint=https://acme-v02.api.letsencrypt.org/directory"
 ```
 
-4. Set the Function App runtime app settings. This replaces the v4 URL-based Run From Package setting with `WEBSITE_RUN_FROM_PACKAGE=1`:
+4. Set the Function App runtime app settings and remove the in-process worker setting `FUNCTIONS_INPROC_NET8_ENABLED` if it is present. This replaces the v4 URL-based Run From Package setting with `WEBSITE_RUN_FROM_PACKAGE=1`:
 
 ```bash
 az functionapp config appsettings set \
   --resource-group <resource-group> \
   --name <function-app-name> \
-  --settings FUNCTIONS_WORKER_RUNTIME=dotnet-isolated WEBSITE_RUN_FROM_PACKAGE=1
+  --settings FUNCTIONS_EXTENSION_VERSION=~4 FUNCTIONS_WORKER_RUNTIME=dotnet-isolated WEBSITE_RUN_FROM_PACKAGE=1
+
+az functionapp config appsettings delete \
+  --resource-group <resource-group> \
+  --name <function-app-name> \
+  --setting-names FUNCTIONS_INPROC_NET8_ENABLED
 ```
 
 5. Set the .NET site runtime:
@@ -170,7 +179,7 @@ Some older v4 certificates may have only the `Issuer=Acmebot` and `Endpoint` tag
 v5 requires an explicit DNS provider for DNS-01 validation, even when only one provider is configured. If renewal reports that a certificate has no DNS provider recorded:
 
 1. Open the Acmebot dashboard and identify the exact provider name that owns the validation zone, such as `Azure DNS`.
-2. In Azure Portal, open the Key Vault, select **Certificates**, and open the affected certificate's current version.
+2. In the Azure portal, open the Key Vault, select **Certificates**, and open the affected certificate's current version.
 3. If the certificate uses legacy `Issuer` and `Endpoint` tags and has no `Acmebot` tag, add `DnsProvider` with the exact provider name. Preserve all existing tags, including `Issuer`, `Endpoint`, and any `DnsAlias` or custom tags.
 4. If the certificate has an `Acmebot` JSON tag, set its `dnsProvider` property instead, preserving the other JSON properties and tags. The `Acmebot` tag takes precedence over legacy tags.
 5. Save the tags and retry renewal from the dashboard.
@@ -179,13 +188,15 @@ This updates metadata on the existing certificate; reissuing it first is unneces
 
 ## Roll Back
 
-If the migrated app does not start and you need to return to v4, restore the app settings snapshot. To roll back manually while keeping the non-URL Run From Package mode, reapply the v4 runtime values and deploy the v4 package from the release you are rolling back to:
+If the migrated app does not start and you need to return to v4, restore the app settings that you exported before the migration, including the original `Acmebot:Endpoint` value.
+
+To roll back manually while keeping the non-URL Run From Package mode, reapply the v4 runtime values and deploy the v4 package from the release you are rolling back to. Replace `<v4-endpoint>` with the original endpoint value:
 
 ```bash
 az functionapp config appsettings set \
   --resource-group <resource-group> \
   --name <function-app-name> \
-  --settings FUNCTIONS_WORKER_RUNTIME=dotnet FUNCTIONS_INPROC_NET8_ENABLED=1 WEBSITE_RUN_FROM_PACKAGE=1
+  --settings FUNCTIONS_WORKER_RUNTIME=dotnet FUNCTIONS_INPROC_NET8_ENABLED=1 WEBSITE_RUN_FROM_PACKAGE=1 "Acmebot:Endpoint=<v4-endpoint>"
 
 az functionapp config set \
   --resource-group <resource-group> \
@@ -203,5 +214,20 @@ az functionapp restart \
   --resource-group <resource-group> \
   --name <function-app-name>
 ```
+
+If the existing setting is named `Acmebot__Endpoint`, use that name instead.
+
+::: warning
+v4 does not recognize certificates that v5 issued or renewed, so it does not renew them automatically. v5 stores its metadata in the `Acmebot` tag, which v4 does not read.
+:::
+
+For each of these certificates, add the tags that v4 uses to the current version in Key Vault, and keep the existing tags:
+
+| Tag | Value |
+| --- | --- |
+| `Issuer` | `Acmebot` |
+| `Endpoint` | Host name of the ACME endpoint, such as `acme-v02.api.letsencrypt.org` |
+| `DnsProvider` | The `dnsProvider` value in the `Acmebot` tag |
+| `DnsAlias` | The `dnsAlias` value in the `Acmebot` tag, if present |
 
 Review Application Insights and the Function App log stream before trying the migration again.

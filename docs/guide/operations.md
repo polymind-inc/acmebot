@@ -36,7 +36,7 @@ No separate pre-processing delay is added before due certificates are renewed.
 
 | Stage | What happens |
 | --- | --- |
-| DNS propagation and ACME order polling | Each check can make up to 12 attempts with [increasing delays](./troubleshooting). |
+| DNS propagation and ACME order polling | Each check can make up to 12 attempts with [increasing delays](./troubleshooting#operation-remains-pending). |
 | Automatic issuance | If the CA reports only DNS validation problems, the scheduler can retry issuance once after three hours. |
 | Renewal evaluation | If evaluation fails or issuance still fails after any applicable retry, the scheduler marks that certificate as `Retrying` and evaluates it again after six hours. |
 
@@ -44,7 +44,9 @@ Other certificates keep their own schedules.
 
 ## Durable Functions History
 
-When upgrading from the issuance workflow that enumerates zones separately in each DNS activity, allow in-flight certificate issuance operations to finish before deploying. DNS activity inputs and the precondition output now carry zone data, so previously persisted issuance histories cannot be replayed with the new formats. Renewal schedulers waiting between issuance operations can continue normally.
+::: warning
+Before upgrading from v5.1.5 or earlier, allow in-progress issuance and renewal operations to finish. See [Updating an Existing Deployment](./deployment#updating-an-existing-deployment).
+:::
 
 The `PurgeInstanceHistory` timer runs monthly and deletes completed or failed Durable Functions history older than one month, so the storage account does not accumulate old orchestration history.
 
@@ -90,6 +92,36 @@ Acmebot__Webhook__Events=Failed
 
 Supported event values are `Completed`, `Failed`, `All`, and `None`. Combine `Completed` and `Failed` with a comma when listing them explicitly. The legacy `Acmebot__Webhook=https://example.com/webhook` setting remains supported with automatic payload detection and all events enabled.
 
+### Generic payload
+
+A completed operation sends:
+
+```json
+{
+  "certificateName": "wildcard-example-com",
+  "expirationDate": "2026-07-30T00:00:00+00:00",
+  "dnsNames": ["*.example.com"],
+  "acmeEndpoint": "acme-v02.api.letsencrypt.org",
+  "keyVaultName": "my-vault.vault.azure.net",
+  "functionAppName": "func-acmebot"
+}
+```
+
+A failed operation sends:
+
+```json
+{
+  "certificateName": "wildcard-example-com",
+  "dnsNames": ["*.example.com"],
+  "keyVaultName": "my-vault.vault.azure.net",
+  "functionAppName": "func-acmebot"
+}
+```
+
+The payload has no status field or error details. Only completed operations include `acmeEndpoint` and `expirationDate`, so use the presence of `acmeEndpoint` to tell them apart. `acmeEndpoint` and `keyVaultName` contain host names. For the cause of a failure, check the operation status or Application Insights.
+
+### Delivery failures
+
 Webhook failures are logged as warnings and never roll back certificate issuance.
 
 ## Secret Rotation
@@ -104,16 +136,6 @@ To rotate DNS provider credentials:
 
 For Azure DNS and Key Vault, rotate by updating RBAC assignments or switching to a new user-assigned managed identity.
 
-## Common Failures
+## When Something Fails
 
-The most frequent operational issues are:
-
-- **Dashboard returns 401**: App Service Authentication is not configured or does not require sign-in.
-- **DNS zones do not load**: provider app settings or permissions are invalid; for Azure DNS, the managed identity may lack DNS access in the zone subscription.
-- **Name server precondition fails**: the domain is not delegated to the provider's name servers.
-- **TXT record is not found**: propagation is slow, or the validation design requires an internal resolver (`Acmebot__UseSystemNameServer=true`).
-- **ACME order becomes invalid**: review the ACME problem details; persistent configuration errors require a new operation after the DNS issue is fixed.
-- **Certificate is not renewed**: the certificate is disabled, lacks Acmebot metadata, was issued for a different endpoint, is outside the renewal window, or is not readable by the Function App identity.
-- **Endpoint still serves the old certificate**: the certificate is current in Key Vault, but the consuming Azure service has not synced it.
-
-See [Troubleshooting](./troubleshooting) for the full decision tree, and [Azure Service Integration](./service-integration) for downstream sync behavior.
+See [Troubleshooting](./troubleshooting) for symptoms and checks, and [Azure Service Integration](./service-integration) for how each service picks up a renewed certificate.

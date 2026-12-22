@@ -1,18 +1,18 @@
-﻿---
+---
 description: "Configure ACME DNS-01 validation for Acmebot with Azure DNS, Cloudflare, Route 53, Google Cloud DNS, and 15+ supported DNS providers."
 ---
 
 # DNS Providers
 
-Acmebot uses ACME DNS-01 validation. Every certificate operation creates one or more `_acme-challenge` TXT records, waits for propagation, asks the ACME server to validate them, and then deletes the records.
+Acmebot uses ACME DNS-01 validation. When the CA requires validation, Acmebot creates one or more `_acme-challenge` TXT records, waits for propagation, asks the ACME server to validate them, and then deletes the records.
 
-Configure at least one DNS provider under the `Acmebot` configuration section before starting the Function App.
+For DNS-01 validation, configure at least one DNS provider under the `Acmebot` configuration section. No provider is needed if every certificate uses [prevalidated authorization](../reference/api#using-prevalidated-authorization).
 
 ## Provider Selection
 
 When a certificate is issued, Acmebot lists zones from the configured providers and finds the most specific zone that matches each requested DNS name.
 
-Every certificate request must specify `dnsProviderName`. Choose the provider explicitly in the dashboard or pass it with `--dns-provider` when using the CLI.
+Every DNS-01 certificate request must specify `dnsProviderName`. Choose the provider explicitly in the dashboard or pass it with `--dns-provider` when using the CLI.
 
 ## Credential Storage
 
@@ -32,35 +32,30 @@ Reference: [Use Key Vault references in App Service and Azure Functions](https:/
 
 | Provider | App setting section | Required settings | Propagation delay |
 | --- | --- | --- | --- |
-| Akamai Edge DNS | `Acmebot__Akamai` | `Host`, `ClientToken`, `ClientSecret`, `AccessToken` | 120 seconds |
-| Azure DNS | `Acmebot__AzureDns` | `SubscriptionId` | 10 seconds |
-| Azure Private DNS | `Acmebot__AzurePrivateDns` | `SubscriptionId` | 10 seconds |
-| Cloudflare | `Acmebot__Cloudflare` | `ApiToken` | 10 seconds |
-| Custom DNS | `Acmebot__CustomDns` | `Endpoint`, `ApiKey` | 180 seconds (configurable via `PropagationSeconds`) |
-| DNS Made Easy | `Acmebot__DnsMadeEasy` | `ApiKey`, `SecretKey` | 30 seconds |
-| Gandi LiveDNS | `Acmebot__GandiLiveDns` | `ApiKey` | 300 seconds |
-| GoDaddy | `Acmebot__GoDaddy` | `ApiKey`, `ApiSecret` | 600 seconds |
-| Google Cloud DNS | `Acmebot__GoogleDns` | `KeyFile64` or `ProjectId`, `PoolProvider`, `ServiceAccount` | 60 seconds |
-| IONOS DNS | `Acmebot__IonosDns` | `ApiKey` | 120 seconds |
-| OVH | `Acmebot__Ovh` | `ApplicationKey`, `ApplicationSecret`, `ConsumerKey` | 60 seconds |
-| PowerDNS | `Acmebot__PowerDns` | `Endpoint`, `ApiKey` | 30 seconds |
-| Regfish | `Acmebot__Regfish` | `ApiKey` | 30 seconds |
-| Amazon Route 53 | `Acmebot__Route53` | `RoleArn` or `AccessKey`, `SecretKey` | 10 seconds |
-| TransIP DNS | `Acmebot__TransIp` | `CustomerName`, `PrivateKeyName` | 360 seconds |
-| UnitedDomains | `Acmebot__UnitedDomains` | `ApiKey` | 60 seconds |
+| [Akamai Edge DNS](#akamai-edge-dns) | `Acmebot__Akamai` | `Host`, `ClientToken`, `ClientSecret`, `AccessToken` | 120 seconds |
+| [Azure DNS](#azure-dns) | `Acmebot__AzureDns` | `SubscriptionId` | 10 seconds |
+| [Azure Private DNS](#azure-private-dns) | `Acmebot__AzurePrivateDns` | `SubscriptionId` | 10 seconds |
+| [Cloudflare](#cloudflare) | `Acmebot__Cloudflare` | `ApiToken` | 10 seconds |
+| [Custom DNS](#custom-dns) | `Acmebot__CustomDns` | `Endpoint`, `ApiKey` | 180 seconds (configurable via `PropagationSeconds`) |
+| [DNS Made Easy](#dns-made-easy) | `Acmebot__DnsMadeEasy` | `ApiKey`, `SecretKey` | 30 seconds |
+| [Gandi LiveDNS](#gandi-livedns) | `Acmebot__GandiLiveDns` | `ApiKey` | 300 seconds |
+| [GoDaddy](#godaddy) | `Acmebot__GoDaddy` | `ApiKey`, `ApiSecret` | 600 seconds |
+| [Google Cloud DNS](#google-cloud-dns) | `Acmebot__GoogleDns` | `KeyFile64` or `ProjectId`, `PoolProvider`, `ServiceAccount` | 60 seconds |
+| [IONOS DNS](#ionos-dns) | `Acmebot__IonosDns` | `ApiKey` | 120 seconds |
+| [OVH](#ovh) | `Acmebot__Ovh` | `ApplicationKey`, `ApplicationSecret`, `ConsumerKey` | 60 seconds |
+| [PowerDNS](#powerdns) | `Acmebot__PowerDns` | `Endpoint`, `ApiKey` | 30 seconds |
+| [Regfish](#regfish) | `Acmebot__Regfish` | `ApiKey` | 30 seconds |
+| [Amazon Route 53](#amazon-route-53) | `Acmebot__Route53` | `RoleArn` or `AccessKey`, `SecretKey` | 10 seconds |
+| [TransIP DNS](#transip-dns) | `Acmebot__TransIp` | `CustomerName`, `PrivateKeyName` | 360 seconds |
+| [UnitedDomains](#uniteddomains) | `Acmebot__UnitedDomains` | `ApiKey` | 60 seconds |
 
-Propagation delay is the initial wait before Acmebot begins querying DNS for the expected TXT record. After that wait, Acmebot retries DNS checks until the record becomes visible.
+Propagation delay is the initial wait before Acmebot begins querying DNS for the expected TXT record. After that wait, Acmebot checks up to 12 times with [increasing delays](./troubleshooting#operation-remains-pending) and fails the operation if the record is still not visible.
 
 ## Akamai Edge DNS
 
 Use Akamai EdgeGrid credentials that can list primary DNS zones and manage DNS records.
 
-| Option | Description |
-| --- | --- |
-| `Host` | EdgeGrid API host name, without `https://`. Acmebot calls `https://<host>/config-dns/v2/`. |
-| `ClientToken` | EdgeGrid client token from the Akamai API client credentials. |
-| `ClientSecret` | EdgeGrid client secret paired with the client token. |
-| `AccessToken` | EdgeGrid access token for the API client. |
+See [Akamai Edge DNS settings](../reference/configuration#akamai-edge-dns) for each value.
 
 ```text
 Acmebot__Akamai__Host=akab-xxxxxxxxxxxxxxxx-xxxxxxxxxxxxxxxx.luna.akamaiapis.net
@@ -73,10 +68,7 @@ Acmebot__Akamai__AccessToken=<access-token>
 
 Azure DNS uses the app-wide managed identity by default. For manual app setting configuration, set `ManagedIdentityClientId` to use a provider-specific identity.
 
-| Option | Description |
-| --- | --- |
-| `SubscriptionId` | Azure subscription ID that contains the public DNS zones Acmebot manages. This can differ from the Function App subscription. |
-| `ManagedIdentityClientId` | Optional client ID of a user-assigned managed identity assigned to the Function App for Azure DNS. Leave empty to use the app-wide managed identity. |
+See [Azure DNS settings](../reference/configuration#azure-dns) for each value.
 
 ```text
 Acmebot__AzureDns__SubscriptionId=<subscription-id>
@@ -96,7 +88,7 @@ You can issue a certificate without managing its parent DNS zone when its `_acme
 - The DNS administrator delegates `_acme-challenge.example.org` to the Azure DNS zone's authoritative name servers.
 - The Azure DNS zone is named `_acme-challenge.example.org`; its ACME TXT challenge lives at the zone apex (`@`).
 
-Issue the certificate through the dashboard, CLI or HTTP API using the existing DNS-01 validation method. Do not set a DNS alias for NS delegation.
+Issue the certificate through the dashboard, CLI, or HTTP API. Do not set a DNS alias for NS delegation.
 
 **CLI issuance:** Pass the full DNS identifiers and select `Azure DNS` as the provider:
 
@@ -106,11 +98,21 @@ acmebot certificate issue --name wildcard-example-org \
   --dns-provider "Azure DNS"
 ```
 
-The API accepts the same request through its existing issuance endpoint: specify `dnsNames`, `certificateName`, and `dnsProviderName: "Azure DNS"` without `dnsAlias`. Acmebot selects the most-specific zone for each actual `_acme-challenge` record, validates the target zone's name servers when available, and writes TXT records at the Azure DNS apex (`@`). No new validation mode or CLI argument is required.
+**API issuance:** Send `dnsNames`, `certificateName`, and `dnsProviderName: "Azure DNS"` to `POST /api/certificates`, without `dnsAlias`.
 
-**Dashboard issuance:** In the Issue Certificate form, choose **TXT record** and select the Azure DNS zone named `_acme-challenge.<domain>`. When the DNS name list is empty, the dashboard automatically adds the corresponding parent domain and wildcard to the existing DNS name list. Remove either name if it is not needed and issue the certificate normally. Existing DNS names are preserved when changing zones. No DNS alias or separate validation mode is needed.
+Acmebot selects the most specific zone for each `_acme-challenge` record, checks the zone's name servers when available, and writes TXT records at the Azure DNS apex (`@`).
 
-**Important:** For Azure DNS, Acmebot reads delegated-zone apex (`@`) TXT records through the Azure DNS management API. Existing TXT values, TTL, and metadata are preserved while ACME challenge values are added using ETag-protected conditional updates (`If-Match`). New record sets are created using `If-None-Match: *` to prevent overwriting concurrent changes. During cleanup, Acmebot removes only its own challenge values and deletes an empty record set only if Acmebot originally created it. Concurrent modifications trigger a fresh read and bounded retry. Other certificate clients sharing the same apex must also preserve existing TXT values; Acmebot cannot prevent an independent client from overwriting the record set. Failed operations may leave challenge values requiring investigation. Manual and automatic renewals use the same protected DNS-01 handling.
+**Dashboard issuance:** In the Issue Certificate form, choose **TXT record** and select the Azure DNS zone named `_acme-challenge.<domain>`. When the DNS name list is empty, the dashboard adds the corresponding parent domain and wildcard. Remove either name if you do not need it. Names already in the list are kept when you change zones.
+
+Acmebot preserves other TXT values at the delegated zone's apex:
+
+- It adds its challenge values to the existing record set and keeps the existing values, TTL, and metadata.
+- It uses conditional updates, and reads the record set again and retries if something else changed it.
+- During cleanup, it removes only its own challenge values. It deletes an empty record set only if Acmebot created it.
+
+::: warning
+Other certificate clients that use the same apex must also preserve existing TXT values. Acmebot cannot prevent another client from overwriting the record set. A failed operation can leave challenge values that you need to remove manually.
+:::
 
 A delegated `_acme-challenge.example.org` zone covers the certificate identifiers `example.org` and `*.example.org`. Other identifiers require their own corresponding challenge-zone delegation.
 
@@ -118,10 +120,7 @@ A delegated `_acme-challenge.example.org` zone covers the certificate identifier
 
 Azure Private DNS also uses the app-wide managed identity by default. For manual app setting configuration, set `ManagedIdentityClientId` to use a provider-specific identity.
 
-| Option | Description |
-| --- | --- |
-| `SubscriptionId` | Azure subscription ID that contains the private DNS zones Acmebot manages. |
-| `ManagedIdentityClientId` | Optional client ID of a user-assigned managed identity assigned to the Function App for Azure Private DNS. Leave empty to use the app-wide managed identity. |
+See [Azure Private DNS settings](../reference/configuration#azure-private-dns) for each value.
 
 ```text
 Acmebot__AzurePrivateDns__SubscriptionId=<subscription-id>
@@ -134,11 +133,9 @@ Private DNS validation only works when the certificate authority can resolve the
 
 ## Cloudflare
 
-Use a Cloudflare API token that can read zones and edit DNS records for the target zones.
+Use a Cloudflare API token with `Zone:Read` and `DNS:Edit` permissions for the target zones.
 
-| Option | Description |
-| --- | --- |
-| `ApiToken` | Cloudflare API token sent as a bearer token. Grant `Zone:Read` and `DNS:Edit` permissions for the target zones. |
+See [Cloudflare settings](../reference/configuration#cloudflare) for each value.
 
 ```text
 Acmebot__Cloudflare__ApiToken=<api-token>
@@ -150,12 +147,7 @@ Scope the token to the exact zones Acmebot manages.
 
 Use Custom DNS when your DNS platform is not directly supported or when you want Acmebot to call an internal DNS automation service.
 
-| Option | Description |
-| --- | --- |
-| `Endpoint` | Base URL of the custom DNS API. The deployment form requires an HTTPS URL. |
-| `ApiKey` | API key sent to the custom DNS API. |
-| `ApiKeyHeaderName` | HTTP header name used to send `ApiKey`. Defaults to `X-Api-Key`. |
-| `PropagationSeconds` | Number of seconds Acmebot waits after writing records before DNS verification starts. Defaults to `180`. |
+See [Custom DNS settings](../reference/configuration#custom-dns) for each value.
 
 ```text
 Acmebot__CustomDns__Endpoint=https://dns-api.example.com/
@@ -164,7 +156,7 @@ Acmebot__CustomDns__ApiKeyHeaderName=X-Api-Key
 Acmebot__CustomDns__PropagationSeconds=180
 ```
 
-The endpoint must implement this contract:
+Acmebot sends `ApiKey` in the header named by `ApiKeyHeaderName` with every request. The endpoint must implement this contract:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -172,7 +164,7 @@ The endpoint must implement this contract:
 | `PUT` | `/zones/{zoneId}/records/{recordName}` | Create or replace a TXT record. |
 | `DELETE` | `/zones/{zoneId}/records/{recordName}` | Delete the TXT record. |
 
-`GET /zones` returns an array:
+`GET /zones` returns an array. Acmebot uses `id` as `{zoneId}` in record requests. `nameServers` is optional; when present, Acmebot checks that the zone is delegated to those name servers.
 
 ```json
 [
@@ -184,24 +176,27 @@ The endpoint must implement this contract:
 ]
 ```
 
-`PUT` receives:
+`{recordName}` is the fully qualified record name without a trailing dot, such as `_acme-challenge.www.example.com`. `PUT` receives:
 
 ```json
 {
   "type": "TXT",
   "ttl": 60,
-  "values": ["challenge-value"]
+  "values": ["challenge-value-1", "challenge-value-2"]
 }
 ```
+
+Implement record requests as follows:
+
+- Publish every item in `values` as a separate TXT value under the same name. A certificate for both `example.com` and `*.example.com` needs two values.
+- Return a `2xx` status only after the change is accepted. Acmebot ignores the response body, does not follow redirects, and treats any other status as a failure.
+- Accept `DELETE` for a record that does not exist. Acmebot sends `DELETE` before each `PUT` to clear old values, and accepts either a `2xx` or `404` response.
 
 ## DNS Made Easy
 
 Use DNS Made Easy API credentials that can list managed domains and edit TXT records.
 
-| Option | Description |
-| --- | --- |
-| `ApiKey` | DNS Made Easy API key. Acmebot sends it in the `x-dnsme-apiKey` header. |
-| `SecretKey` | DNS Made Easy secret key used to sign API requests. |
+See [DNS Made Easy settings](../reference/configuration#dns-made-easy) for each value.
 
 ```text
 Acmebot__DnsMadeEasy__ApiKey=<api-key>
@@ -212,9 +207,7 @@ Acmebot__DnsMadeEasy__SecretKey=<secret-key>
 
 Use a Gandi LiveDNS API key with access to the domains Acmebot should manage.
 
-| Option | Description |
-| --- | --- |
-| `ApiKey` | Gandi LiveDNS API key sent as a bearer token to the Gandi v5 API. |
+See [Gandi LiveDNS settings](../reference/configuration#gandi-livedns) for each value.
 
 ```text
 Acmebot__GandiLiveDns__ApiKey=<api-key>
@@ -226,10 +219,7 @@ Acmebot lists zones from `GET /v5/livedns/domains` and merges them with the regi
 
 Use GoDaddy production API credentials that can list domains and manage DNS records.
 
-| Option | Description |
-| --- | --- |
-| `ApiKey` | GoDaddy API key. |
-| `ApiSecret` | GoDaddy API secret. Acmebot sends `ApiKey:ApiSecret` with the `sso-key` authentication scheme. |
+See [GoDaddy settings](../reference/configuration#godaddy) for each value.
 
 ```text
 Acmebot__GoDaddy__ApiKey=<api-key>
@@ -244,13 +234,7 @@ Some GoDaddy accounts are not entitled to production API access even when creden
 
 Google Cloud DNS can use either a base64-encoded service account JSON key file or Google Cloud workload identity federation with the Function App managed identity. When `KeyFile64` is set, Acmebot uses the service account key path.
 
-| Option | Description |
-| --- | --- |
-| `KeyFile64` | Base64-encoded Google service account key JSON. The service account must have Cloud DNS read/write permissions for the target project and zones. |
-| `ProjectId` | Google Cloud project ID. Required for workload identity federation. Optional with `KeyFile64` to override the project ID from the key file. |
-| `PoolProvider` | Workload identity provider resource name without the leading `//iam.googleapis.com/` prefix, for example `projects/123456789/locations/global/workloadIdentityPools/acmebot/providers/azure`. |
-| `ServiceAccount` | Google service account email or unique ID that Acmebot impersonates for Cloud DNS operations. |
-| `ManagedIdentityClientId` | Optional client ID of a user-assigned managed identity assigned to the Function App for Google Cloud DNS workload identity federation. Leave empty to use the app-wide managed identity. |
+See [Google Cloud DNS settings](../reference/configuration#google-cloud-dns) for each value.
 
 For a service account key:
 
@@ -297,9 +281,7 @@ https://www.googleapis.com/auth/ndev.clouddns.readwrite
 
 Create an API key as described in the [IONOS API getting started guide](https://developer.hosting.ionos.com/docs/getstarted). The value consists of the public prefix and secret joined by a period. Acmebot uses the [IONOS DNS API](https://developer.hosting.ionos.com/docs/dns) to list zones and manage DNS records.
 
-| Option | Description |
-| --- | --- |
-| `ApiKey` | IONOS DNS API key in `<public-prefix>.<secret>` format, sent in the `X-API-Key` header. |
+See [IONOS DNS settings](../reference/configuration#ionos-dns) for each value.
 
 ```text
 Acmebot__IonosDns__ApiKey=<public-prefix>.<secret>
@@ -307,14 +289,9 @@ Acmebot__IonosDns__ApiKey=<public-prefix>.<secret>
 
 ## OVH
 
-OVH uses signed API requests with an application key, application secret, and consumer key.
+OVH uses signed API requests with an application key, application secret, and consumer key. The consumer key must be authorized for DNS zone record operations.
 
-| Option | Description |
-| --- | --- |
-| `Endpoint` | OVH API endpoint. Defaults to `https://eu.api.ovh.com/1.0/`. Use the endpoint that matches your OVH region. |
-| `ApplicationKey` | OVH application key. |
-| `ApplicationSecret` | OVH application secret paired with the application key. |
-| `ConsumerKey` | OVH consumer key authorized for DNS zone record operations. |
+See [OVH settings](../reference/configuration#ovh) for each value.
 
 ```text
 Acmebot__Ovh__Endpoint=https://eu.api.ovh.com/1.0/
@@ -329,11 +306,7 @@ Acmebot refreshes the OVH zone after record mutations so changes are published.
 
 Use PowerDNS when you operate an authoritative PowerDNS server with its HTTP API enabled.
 
-| Option | Description |
-| --- | --- |
-| `Endpoint` | Full base URL of the PowerDNS HTTP API, including `/api/v1/`, for example `https://pdns.example.com/api/v1/`. |
-| `ApiKey` | PowerDNS HTTP API key sent in the `X-API-Key` header. |
-| `ServerId` | PowerDNS server identifier used in paths under `/servers/{serverId}`. Defaults to `localhost`. |
+See [PowerDNS settings](../reference/configuration#powerdns) for each value.
 
 ```text
 Acmebot__PowerDns__Endpoint=https://pdns.example.com/api/v1/
@@ -345,9 +318,7 @@ Acmebot__PowerDns__ServerId=localhost
 
 Use a Regfish API key that can list DNS zones and manage DNS records.
 
-| Option | Description |
-| --- | --- |
-| `ApiKey` | Regfish API key sent in the `x-api-key` header. |
+See [Regfish settings](../reference/configuration#regfish) for each value.
 
 ```text
 Acmebot__Regfish__ApiKey=<api-key>
@@ -359,12 +330,7 @@ Regfish can return transient server errors when listing records for otherwise us
 
 Route 53 can use either an AWS IAM role assumed with the Function App managed identity or static AWS access key credentials. When `RoleArn` is set, Acmebot uses STS `AssumeRoleWithWebIdentity` and ignores `AccessKey` and `SecretKey`.
 
-| Option | Description |
-| --- | --- |
-| `RoleArn` | AWS IAM role ARN assumed with STS `AssumeRoleWithWebIdentity` using the selected Azure managed identity. |
-| `ManagedIdentityClientId` | Optional client ID of a user-assigned managed identity assigned to the Function App for Route 53 web identity federation. Leave empty to use the app-wide managed identity. |
-| `AccessKey` | AWS access key ID used when `RoleArn` is empty. |
-| `SecretKey` | AWS secret access key paired with `AccessKey` when `RoleArn` is empty. |
+See [Amazon Route 53 settings](../reference/configuration#amazon-route-53) for each value.
 
 ```text
 Acmebot__Route53__RoleArn=arn:aws:iam::123456789012:role/acmebot-route53
@@ -413,27 +379,24 @@ Example IAM policy scoped to one hosted zone:
 
 ## TransIP DNS
 
-TransIP uses a customer name and a private key stored as an Azure Key Vault key.
+TransIP uses a customer name and a private key stored as a key in the Key Vault specified by `Acmebot__VaultBaseUrl`.
 
-| Option | Description |
-| --- | --- |
-| `CustomerName` | TransIP customer name used to request API access tokens. |
-| `PrivateKeyName` | Name of the Azure Key Vault key that contains the TransIP private key. Acmebot looks under `Acmebot__VaultBaseUrl` at `/keys/{PrivateKeyName}` and signs requests with that key. |
+See [TransIP DNS settings](../reference/configuration#transip-dns) for each value.
 
 ```text
 Acmebot__TransIp__CustomerName=<customer-name>
 Acmebot__TransIp__PrivateKeyName=<key-name>
 ```
 
-The app-wide managed identity must be allowed to use the Key Vault key for signing.
+::: warning
+The app-wide managed identity must be allowed to read the Key Vault key and sign with it. The deployment template assigns only `Key Vault Certificates Officer`, which does not include key operations. For a vault that uses Azure RBAC, also assign `Key Vault Crypto User` on the key or vault. For a vault that uses access policies, grant the **Get** and **Sign** key permissions.
+:::
 
 ## UnitedDomains
 
 Use a UnitedDomains API key that can list zones and manage DNS records.
 
-| Option | Description |
-| --- | --- |
-| `ApiKey` | UnitedDomains API key sent in the `X-API-Key` header. |
+See [UnitedDomains settings](../reference/configuration#uniteddomains) for each value.
 
 ```text
 Acmebot__UnitedDomains__ApiKey=<api-key>
@@ -441,10 +404,4 @@ Acmebot__UnitedDomains__ApiKey=<api-key>
 
 ## Troubleshooting
 
-| Symptom | Check |
-| --- | --- |
-| No DNS zones appear in the dashboard | Verify provider credentials and that the provider can list zones. |
-| `No DNS zone was found` | Confirm the requested DNS name is under a configured zone or use `dnsAlias`. |
-| Delegated name server error | Confirm the authoritative NS records match the provider's zone name servers. |
-| TXT record not found | Increase provider propagation delay, check resolver choice, and verify the expected `_acme-challenge` record exists. |
-| Multiple providers match | Select the provider explicitly in the dashboard. |
+See [DNS Validation Fails](./troubleshooting#dns-validation-fails).

@@ -6,13 +6,15 @@ description: "Acmebot architecture: how the Function App coordinates ACME orders
 
 Acmebot is a Function App that coordinates ACME certificate orders, DNS-01 validation, Key Vault certificate operations, scheduled renewal, and optional notifications.
 
+For replay compatibility, account locking, and other implementation details, see the [contributor notes](https://github.com/polymind-inc/acmebot/blob/master/eng/internals.md).
+
 ## Components
 
 | Component | Responsibility |
 | --- | --- |
-| Dashboard | Browser UI for certificate operations. |
+| Dashboard | Web interface for certificate operations. |
 | HTTP API | Authenticated endpoints for certificate and DNS operations. |
-| Durable Functions | Long-running issuance, renewal, and revocation orchestration. |
+| Durable Functions | Long-running issuance and renewal orchestration. Revocation completes within its HTTP request. |
 | DNS providers | Create and delete DNS-01 TXT records. |
 | ACME client | Communicates with the configured ACME directory. |
 | Key Vault certificate client | Creates certificate operations and merges issued certificate chains. |
@@ -37,13 +39,9 @@ Acmebot is a Function App that coordinates ACME certificate orders, DNS-01 valid
 
 Acmebot attempts to remove challenge records even when validation fails. If a provider fails to delete a record, Acmebot logs the failure and attempts to remove the remaining records. When validation and cleanup both fail, the operation reports the validation failure. Provider errors can leave records that require manual cleanup. See [DNS providers](../guide/dns-providers) for delegated apex handling.
 
-The precondition check enumerates DNS zones once, before creating the ACME order. It passes only the relevant `DnsZone` objects to authorization and cleanup activities, including more specific `_acme-challenge` zones. `DnsZone` contains only the zone identifier, name, and name servers, so it can be serialized directly without provider clients or credentials. Both activities reuse this snapshot and select the configured provider by name instead of enumerating zones again.
-
 When there are no authorization URLs or all authorizations are already valid, issuance skips DNS writes, propagation waits, TXT checks, challenge answers, and cleanup. It still waits for the order to become ready before finalization. Orders that are immediately ready still run the precondition check first.
 
 REST API callers can opt into `usePrevalidatedAuthorization`. In that mode, issuance also skips the DNS precondition and requires no DNS provider. An order that is already ready proceeds to finalization; otherwise, the `CheckPrevalidatedAuthorizations` activity requires every authorization to be valid before polling for order readiness. Any other authorization state fails without challenge processing or DNS-01 fallback.
-
-Each DNS propagation check queries each distinct TXT record name once, ignoring differences in name casing, and verifies every expected challenge value against that response. Checks do not reuse responses across retries, so later attempts can observe newly propagated records.
 
 ## Renewal Flow
 
@@ -59,8 +57,6 @@ The renewal flow:
 6. Renews when the selected time is reached, or falls back to `RenewBeforeExpiry` lifetime-percentage renewal when renewal information is unavailable for the certificate. If an ARI refresh changes the suggested window, it updates the selected renewal time.
 7. Reissues each due certificate with its stored Key Vault policy and sends the previous certificate identifier as `replaces` when ARI is available.
 
-For certificates due for renewal, the evaluation activity includes the policy from the certificate it already fetched. Issuance uses this snapshot without reading the certificate again, so changes or deletion after evaluation are not rechecked before issuance starts. Evaluations that do not require renewal omit the policy. Older persisted evaluation results have no policy; the scheduler retains the separate policy retrieval activity for those histories to preserve their call sequence during replay.
-
 The scheduler handles failures independently for each certificate. See [Renewal retries](../guide/operations#renewal-retries) for the timing of issuance retries and reevaluation.
 
 ## State Storage
@@ -74,11 +70,7 @@ Acmebot keeps ACME account state in one of two locations, depending on the envir
 
 The v5 deployment template creates the `acmebot-state` container.
 
-Each state store provides an exclusive initialization lock scoped to the endpoint host. The Blob store uses a 60-second lease on `account.lock`, renewed every 20 seconds. The file system store holds `account.lock` open with exclusive sharing on the shared file system. When account state is incomplete, workers acquire the lock and reread state before creating an account. They hold the lock until initialization finishes, so concurrent workers reuse the same account and key. Workers loading a complete account and cached clients do not acquire the lock.
-
-Initialization saves a new account key before registering it with the certificate authority. Key persistence is create-only: the Blob store uses `If-None-Match: *`, and the file system store moves a completed temporary file without overwriting the destination. If another worker has already persisted a key, initialization stops before registration; a retry loads the winning state. This prevents an expired lease owner from overwriting a newer worker's key even if lease-loss cancellation is delayed. If registration or saving account details fails, the next attempt reuses the persisted key to create or recover the same account. Losing or failing to renew a Blob lease cancels initialization. The lock coordinates participating workers; it does not make writes to the separate state files transactional.
-
-File system locking depends on the operating system and mount configuration. The exclusive file handle has been tested on local Windows storage; exclusion across hosts on mounted Azure Files has not been verified. On Linux, `FileShare.None` uses advisory locking, whose propagation across SMB mounts depends on the kernel and mount options. The file system store currently uses file locking rather than Blob leases.
+When several workers start at the same time, a lock scoped to the endpoint host lets one worker create the ACME account while the others wait and reuse it. This lock has not been verified across hosts on mounted Azure Files.
 
 The file system store uses fixed filenames directly under the endpoint directory. Limit write access to this directory, its contents, and its ancestors to trusted principals.
 

@@ -134,11 +134,11 @@ acmebot account show --format json
 acmebot account show --json | jq '.dnsPersist01'
 ```
 
-The default table format prints each field on its own line and joins CAA identities and DNS-PERSIST-01 issuer domain names with commas. If the CA advertises none, it shows `<none>`. It also reports whether the directory provides valid pre-provisioning metadata and shows the account hash prefix. This status does not enable DNS-PERSIST-01 issuance or record generation. With an older API that omits `dnsPersist01`, the status is **Unknown**. JSON output includes the discovery object, or `null` for an older API.
+The default table format prints each field on its own line and joins CAA identities and DNS-PERSIST-01 issuer domain names with commas. If the CA advertises none, it shows `<none>`. It also reports whether the directory provides valid pre-provisioning metadata and shows the account hash prefix. This status does not enable DNS-PERSIST-01 issuance or record generation. If the Acmebot deployment does not return this metadata, the status is **Unknown** and the JSON value is `null`.
 
 On a deployment with no ACME account, the first successful call registers one and saves its state. Configure contact and required external account binding settings first. The command does not generate or publish DNS records, and issuance through DNS-PERSIST-01 is not supported yet.
 
-The account URL is managed internally and omitted from both table and JSON output, including when an older API returns the former `accountUri` field.
+The account URL is not included in table or JSON output.
 
 ### `certificate list`
 
@@ -163,7 +163,7 @@ acmebot certificate issue --dns-name "*.example.com" --dns-provider "Azure DNS"
 | `--dns-name <value>` | DNS name to include in the certificate. Required and repeatable. Duplicate names are removed case-insensitively. |
 | `--name <value>` | Key Vault certificate name. If omitted, the CLI derives the name from the first DNS name before calling the API. Only letters, numbers, and hyphens are allowed. |
 | `--dns-provider <value>` | DNS provider display name, such as `Azure DNS` or `Cloudflare`. Required. When `--dns-alias` is set, this provider must manage the DNS alias zone. |
-| `--key-type <type>` | Certificate key type. Valid values are `RSA`, `RSA-HSM`, `EC`, and `EC-HSM`. The `-HSM` variants require a Premium-tier Key Vault and are only available through the CLI and API — the dashboard's Add Certificate dialog does not offer them. Certificates issued with an HSM key type still display correctly in the dashboard's list and details views. Defaults to `RSA`. |
+| `--key-type <type>` | Certificate key type. Valid values are `RSA`, `RSA-HSM`, `EC`, and `EC-HSM`. The `-HSM` variants require a Premium-tier Key Vault and are available only through the CLI and API. The dashboard's Issue Certificate form does not offer them, but it displays certificates that use them. Defaults to `RSA`. |
 | `--key-size <size>` | RSA/RSA-HSM key size. Valid values are `2048`, `3072`, and `4096`. Defaults to `2048`. Valid only with `--key-type RSA` or `--key-type RSA-HSM`. |
 | `--key-curve <curve>` | EC/EC-HSM key curve. Valid values are `P-256`, `P-384`, `P-521`, and `P-256K`. Defaults to `P-256`. Valid only with `--key-type EC` or `--key-type EC-HSM`. |
 | `--reuse-key` | Reuse the existing Key Vault certificate key. |
@@ -187,7 +187,7 @@ acmebot certificate issue --name wildcard-example-org \
   --dns-provider "Azure DNS"
 ```
 
-The CLI uses the existing issuance API and no new validation mode. The Web UI also supports NS-delegated issuance through the existing **TXT record** option. See [DNS Providers](../guide/dns-providers.md#ns-delegated-azure-dns-challenge-zones) for the required delegation and Azure apex TXT constraints.
+You can also issue these certificates from the dashboard with the **TXT record** validation method. See [DNS Providers](../guide/dns-providers.md#ns-delegated-azure-dns-challenge-zones) for the required delegation and TXT record handling.
 
 ### `certificate renew`
 

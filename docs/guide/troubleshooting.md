@@ -21,13 +21,21 @@ Start with the smallest failing unit you can reproduce, and confirm the basics:
 
 | Signal | Use it for |
 | --- | --- |
-| Dashboard operation status | Whether an issue, renew, or revoke request is pending, completed, or failed. |
-| `GET /api/operations/{instanceId}` | Programmatic polling of asynchronous operations. |
+| Dashboard operation status | Whether an issue or renew operation is pending, completed, or failed. Revocation returns its result directly. |
+| `GET /api/operations/{instanceId}` | Programmatic polling of issuance and renewal operations. |
 | Function App log stream | Immediate startup, authentication, and request-level errors. |
 | Application Insights exceptions | Durable orchestration, DNS provider, Key Vault, ACME, and webhook failures. |
 | Dependency telemetry | Outbound calls to ACME servers, DNS provider APIs, Azure Resource Manager, and Key Vault. |
 
 ## DNS Validation Fails
+
+| Symptom | Check |
+| --- | --- |
+| No DNS zones appear in the dashboard | Verify the provider's app settings and that its credential or identity can list zones. For Azure DNS, the identity needs access in the subscription that contains the zone. |
+| `No DNS zone was found` | Confirm the requested DNS name is under a configured zone, or use `dnsAlias`. |
+| Delegated name server error | Confirm the authoritative NS records match the provider's zone name servers. |
+| TXT record not found | Check resolver choice and verify the expected `_acme-challenge` record exists. For Custom DNS, increase `PropagationSeconds` if needed; other providers use a fixed delay. |
+| ACME order becomes invalid | Review the ACME problem details. After fixing the DNS problem, start a new operation. |
 
 Typical causes:
 
@@ -68,8 +76,19 @@ What to verify:
 
 - The vault URL in app settings matches the intended Key Vault.
 - The Function App identity has `Key Vault Certificates Officer`, or equivalent certificate permissions through access policies.
-- For TransIP, the identity can use the Key Vault key named by `Acmebot__TransIp__PrivateKeyName`.
+- For TransIP, the identity has `Key Vault Crypto User`, or equivalent key permissions, for the key named by `Acmebot__TransIp__PrivateKeyName`.
 - Downstream services have their own Key Vault read permissions; Acmebot's identity does not grant them access.
+
+## Virtual Network Integration Problems
+
+| Symptom | Check |
+| --- | --- |
+| Deployment fails on the storage account or Function App | Confirm that the subnet meets the [network prerequisites](./deployment#network-prerequisites) and that the deploying identity can join it. |
+| Key Vault calls fail or time out | Confirm that the vault's hostname resolves to its private endpoint from the integration subnet, and that routing allows the connection. |
+| TXT record checks fail although the record exists | Allow outbound DNS to Google Public DNS, or set `Acmebot__UseSystemNameServer=true`. |
+| The Function App does not start, or storage calls return `403` | Confirm that the storage account allows the subnet the app currently uses, and that the subnet has a Storage service endpoint. |
+| Storage data cannot be opened in the Azure portal | This is expected from other networks. See [Storage account network access](./deployment#storage-account-network-access). |
+| ACME, DNS provider, or webhook calls fail | Compare your firewall rules with the [required outbound access](../reference/security#network-access). |
 
 ## Authentication or Authorization Fails
 
@@ -108,7 +127,7 @@ What to verify:
 - `Acmebot__Endpoint` matches the endpoint used when the certificate was issued.
 - `Acmebot__RenewBeforeExpiry` is set to the intended remaining lifetime percentage.
 - Application Insights shows `RenewCertificates` timer activity.
-- No local-time assumption is being applied; Azure Functions timer schedules run in UTC unless the hosting plan supports `WEBSITE_TIME_ZONE`.
+- Schedules are read as UTC. `WEBSITE_TIME_ZONE` and `TZ` are not set on a Flex Consumption app, where they are not supported.
 
 ## Operation Remains Pending
 
