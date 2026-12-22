@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "2436997879224293007"
+      "templateHash": "10318793714312626121"
     }
   },
   "definitions": {
@@ -437,18 +437,6 @@
         "userAssignedIdentity"
       ]
     },
-    "functionAppDeploy": {
-      "type": "Microsoft.Web/sites/extensions",
-      "apiVersion": "2025-03-01",
-      "name": "[format('{0}/{1}', variables('functionAppName'), 'onedeploy')]",
-      "properties": {
-        "packageUri": "[parameters('appPackageUri')]",
-        "type": "zip"
-      },
-      "dependsOn": [
-        "functionApp"
-      ]
-    },
     "newKeyVault": {
       "condition": "[variables('createKeyVault')]",
       "type": "Microsoft.KeyVault/vaults",
@@ -464,6 +452,22 @@
         },
         "enableRbacAuthorization": true
       }
+    },
+    "functionAppDeploy": {
+      "type": "Microsoft.Web/sites/extensions",
+      "apiVersion": "2025-03-01",
+      "name": "[format('{0}/{1}', variables('functionAppName'), 'onedeploy')]",
+      "properties": {
+        "packageUri": "[parameters('appPackageUri')]",
+        "type": "zip"
+      },
+      "dependsOn": [
+        "existingKeyVaultRoleAssignment",
+        "functionApp",
+        "newKeyVaultRoleAssignment",
+        "storageAccount::blobServices::deploymentContainer",
+        "storageAccount::blobServices::stateContainer"
+      ]
     },
     "createNetwork": {
       "condition": "[and(variables('integrateSubnet'), not(empty(parameters('newSubnetAddressPrefix'))))]",

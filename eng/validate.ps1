@@ -90,6 +90,24 @@ function Test-DeploymentTemplates {
         throw 'Configure the integration subnet before creating storage and the Function App.'
     }
 
+    # OneDeploy must wait for every resource the standard template provisions.
+    $pending = [System.Collections.Generic.Stack[string]]::new()
+    $pending.Push('functionAppDeploy')
+    $visited = [System.Collections.Generic.HashSet[string]]::new()
+    while ($pending.Count -gt 0) {
+        $name = $pending.Pop()
+        if ($visited.Add($name)) {
+            foreach ($dependency in $resources.$name.dependsOn) {
+                $pending.Push($dependency)
+            }
+        }
+    }
+    foreach ($resource in $resources.PSObject.Properties) {
+        if (!$resource.Value.existing -and !$visited.Contains($resource.Name)) {
+            throw "OneDeploy must wait for $($resource.Name)."
+        }
+    }
+
     $acl = $deployment.variables.restrictedStorageAcls
     if ($resources.storageAccount.properties.networkAcls -ne "[if(variables('integrateSubnet'), variables('restrictedStorageAcls'), null())]" -or
         $acl.defaultAction -ne 'Deny' -or $acl.bypass -ne 'None' -or $acl.virtualNetworkRules.Count -ne 1 -or

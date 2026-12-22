@@ -524,16 +524,6 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
   }
 }
 
-resource functionAppDeploy 'Microsoft.Web/sites/extensions@2025-03-01' = {
-  parent: functionApp
-  name: 'onedeploy'
-  #disable-next-line BCP187
-  properties: {
-    packageUri: appPackageUri
-    type: 'zip'
-  }
-}
-
 resource newKeyVault 'Microsoft.KeyVault/vaults@2025-05-01' = if (createKeyVault) {
   name: newKeyVaultName
   location: location
@@ -560,6 +550,22 @@ module existingKeyVaultRoleAssignment 'modules/keyvault_rbac.bicep' = if (!creat
   params: {
     keyVaultName: existingKeyVaultIdParts[8]
     principalId: functionPrincipalId
+  }
+}
+
+resource functionAppDeploy 'Microsoft.Web/sites/extensions@2025-03-01' = {
+  parent: functionApp
+  name: 'onedeploy'
+  dependsOn: [
+    storageAccount::blobServices::deploymentContainer
+    storageAccount::blobServices::stateContainer
+    newKeyVaultRoleAssignment
+    existingKeyVaultRoleAssignment
+  ]
+  #disable-next-line BCP187
+  properties: {
+    packageUri: appPackageUri
+    type: 'zip'
   }
 }
 
