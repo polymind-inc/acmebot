@@ -36,7 +36,7 @@ No separate pre-processing delay is added before due certificates are renewed.
 
 | Stage | What happens |
 | --- | --- |
-| DNS propagation and ACME order polling | Each check can make up to 12 attempts with [increasing delays](./troubleshooting). |
+| DNS propagation and ACME order polling | Each check can make up to 12 attempts with [increasing delays](./troubleshooting#operation-remains-pending). |
 | Automatic issuance | If the CA reports only DNS validation problems, the scheduler can retry issuance once after three hours. |
 | Renewal evaluation | If evaluation fails or issuance still fails after any applicable retry, the scheduler marks that certificate as `Retrying` and evaluates it again after six hours. |
 
@@ -134,16 +134,6 @@ To rotate DNS provider credentials:
 
 For Azure DNS and Key Vault, rotate by updating RBAC assignments or switching to a new user-assigned managed identity.
 
-## Common Failures
+## When Something Fails
 
-The most frequent operational issues are:
-
-- **Dashboard returns 401**: App Service Authentication is not configured or does not require sign-in.
-- **DNS zones do not load**: provider app settings or permissions are invalid; for Azure DNS, the managed identity may lack DNS access in the zone subscription.
-- **Name server precondition fails**: the domain is not delegated to the provider's name servers.
-- **TXT record is not found**: propagation is slow, or the validation design requires an internal resolver (`Acmebot__UseSystemNameServer=true`).
-- **ACME order becomes invalid**: review the ACME problem details; persistent configuration errors require a new operation after the DNS issue is fixed.
-- **Certificate is not renewed**: the certificate is disabled, lacks Acmebot metadata, was issued for a different endpoint, is outside the renewal window, or is not readable by the Function App identity.
-- **Endpoint still serves the old certificate**: the certificate is current in Key Vault, but the consuming Azure service has not synced it.
-
-See [Troubleshooting](./troubleshooting) for the full decision tree, and [Azure Service Integration](./service-integration) for downstream sync behavior.
+See [Troubleshooting](./troubleshooting) for symptoms and checks, and [Azure Service Integration](./service-integration) for how each service picks up a renewed certificate.

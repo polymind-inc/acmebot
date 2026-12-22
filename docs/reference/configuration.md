@@ -56,6 +56,8 @@ Configure these settings before the first ACME account registration when the sel
 
 Configure one or more provider sections. Acmebot creates all providers whose option section is present.
 
+For permissions, setup steps, and examples, see [DNS Providers](../guide/dns-providers).
+
 Provider credentials are secrets. Use scoped provider tokens where possible, and consider App Service Key Vault references for secret values stored in Function App settings.
 
 ### Akamai Edge DNS
@@ -74,16 +76,12 @@ Provider credentials are secrets. Use scoped provider tokens where possible, and
 | `Acmebot__AzureDns__SubscriptionId` | Azure subscription ID containing the public DNS zones Acmebot manages. The selected identity must have zone read and TXT record write/delete access in this subscription. |
 | `Acmebot__AzureDns__ManagedIdentityClientId` | Optional client ID for a user-assigned managed identity used for Azure DNS. When empty, Acmebot uses the app-wide managed identity from `Acmebot__ManagedIdentityClientId`, or the system-assigned managed identity if the app-wide client ID is empty. The user-assigned identity must be assigned to the Function App. |
 
-Azure DNS uses the app-wide managed identity by default. This setting selects a provider-specific identity.
-
 ### Azure Private DNS
 
 | Setting | Description |
 | --- | --- |
 | `Acmebot__AzurePrivateDns__SubscriptionId` | Azure subscription ID containing the private DNS zones Acmebot manages. The selected identity must have private zone read and TXT record write/delete access in this subscription. |
 | `Acmebot__AzurePrivateDns__ManagedIdentityClientId` | Optional client ID for a user-assigned managed identity used for Azure Private DNS. When empty, Acmebot uses the app-wide managed identity from `Acmebot__ManagedIdentityClientId`, or the system-assigned managed identity if the app-wide client ID is empty. The user-assigned identity must be assigned to the Function App. |
-
-Azure Private DNS uses the app-wide managed identity by default. This setting selects a provider-specific identity.
 
 ### Cloudflare
 
@@ -95,7 +93,7 @@ Azure Private DNS uses the app-wide managed identity by default. This setting se
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `Acmebot__CustomDns__Endpoint` | Required | Base URL for the custom DNS API. The API must expose `/zones` and `/zones/{zoneId}/records/{recordName}` endpoints. |
+| `Acmebot__CustomDns__Endpoint` | Required | Base URL for the custom DNS API. The deployment form requires an HTTPS URL. See the [API contract](../guide/dns-providers#custom-dns). |
 | `Acmebot__CustomDns__ApiKey` | Required | API key sent to the custom DNS API. |
 | `Acmebot__CustomDns__ApiKeyHeaderName` | `X-Api-Key` | HTTP header name used to send `ApiKey`. |
 | `Acmebot__CustomDns__PropagationSeconds` | `180` | Number of seconds Acmebot waits after writing TXT records before DNS verification starts. |
@@ -119,8 +117,6 @@ Azure Private DNS uses the app-wide managed identity by default. This setting se
 | --- | --- |
 | `Acmebot__GoDaddy__ApiKey` | GoDaddy production API key. |
 | `Acmebot__GoDaddy__ApiSecret` | GoDaddy production API secret. Acmebot sends `ApiKey:ApiSecret` with the `sso-key` authentication scheme. |
-
-Confirm the account is entitled to GoDaddy production API access if zone listing or record updates fail despite valid credentials.
 
 ### Google Cloud DNS
 
@@ -172,16 +168,12 @@ Acmebot uses the Google Cloud DNS read/write OAuth scope and ignores private man
 | `Acmebot__Route53__AccessKey` | AWS access key ID used by the Route 53 client when `RoleArn` is empty. |
 | `Acmebot__Route53__SecretKey` | AWS secret access key paired with `AccessKey` when `RoleArn` is empty. |
 
-The AWS role or access key credentials require permission to list hosted zones, list record sets, and change record sets in the target hosted zone.
-
 ### TransIP DNS
 
 | Setting | Description |
 | --- | --- |
 | `Acmebot__TransIp__CustomerName` | TransIP customer name used to request API access tokens. |
 | `Acmebot__TransIp__PrivateKeyName` | Name of the Azure Key Vault key that contains the TransIP private key. Acmebot looks under `Acmebot__VaultBaseUrl` at `/keys/{PrivateKeyName}` and signs requests with that key. |
-
-TransIP signs requests with an Azure Key Vault key under `Acmebot__VaultBaseUrl`.
 
 ### UnitedDomains
 

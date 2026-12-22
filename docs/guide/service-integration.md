@@ -1,5 +1,5 @@
 ---
-description: "Use Acmebot certificates from Azure Key Vault with App Service, Application Gateway, Azure Front Door, CDN, and API Management."
+description: "Use Acmebot certificates from Azure Key Vault with App Service, Application Gateway, Azure Front Door, API Management, and other Azure services."
 ---
 
 # Azure Service Integration

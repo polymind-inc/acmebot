@@ -4,9 +4,10 @@ Follow [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and validation guidan
 
 ## Before editing
 
-Read the relevant section of the [architecture reference](docs/reference/architecture.md)
-and [behavioral constraints](eng/invariants.md). Trace the changed path through its
-callers and existing tests. For a bug, reproduce the failure in a focused test.
+Read the relevant section of the [architecture reference](docs/reference/architecture.md),
+[implementation details](eng/internals.md) and [behavioral constraints](eng/invariants.md).
+Trace the changed path through its callers and existing tests. For a bug, reproduce
+the failure in a focused test.
 
 | Change | Where to check |
 | --- | --- |

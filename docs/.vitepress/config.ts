@@ -19,8 +19,7 @@ const guideSidebar = [
     text: "Configure",
     items: [
       { text: "DNS Providers", link: "/guide/dns-providers" },
-      { text: "Certificate Authorities", link: "/guide/certificate-authorities" },
-      { text: "DNS-PERSIST-01", link: "/guide/dns-persist-01" }
+      { text: "Certificate Authorities", link: "/guide/certificate-authorities" }
     ]
   },
   {
@@ -48,12 +47,26 @@ const guideSidebar = [
       { text: "Architecture", link: "/reference/architecture" },
       { text: "HTTP API", link: "/reference/api" },
       { text: "CLI", link: "/reference/cli" },
-      { text: "Security", link: "/reference/security" }
+      { text: "Security", link: "/reference/security" },
+      { text: "DNS-PERSIST-01 (Not Yet Supported)", link: "/guide/dns-persist-01" }
     ]
   }
 ];
 
 const hostname = "https://acmebot.dev";
+
+// Tag builds publish the site, so their deployment links must use the templates from the same release.
+const templateRef = process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_NAME! : "master";
+
+const pinDeploymentTemplates = {
+  name: "pin-deployment-templates",
+  enforce: "pre" as const,
+  transform(code: string, id: string) {
+    if (!/\.(md|vue)$/.test(id)) return;
+    return code.replace(/(polymind-inc(\/|%2F)acmebot\2)master(\2deploy\2)/g, (_, repository, _separator, directory) =>
+      `${repository}${encodeURIComponent(templateRef)}${directory}`);
+  }
+};
 
 export default defineConfig({
   lang: "en-US",
@@ -76,6 +89,9 @@ export default defineConfig({
     ["meta", { property: "og:type", content: "website" }],
     ["meta", { name: "twitter:card", content: "summary_large_image" }]
   ],
+  vite: {
+    plugins: [pinDeploymentTemplates]
+  },
   themeConfig: {
     nav: [
       { text: "Guide", link: "/guide/" },

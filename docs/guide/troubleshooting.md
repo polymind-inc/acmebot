@@ -29,6 +29,14 @@ Start with the smallest failing unit you can reproduce, and confirm the basics:
 
 ## DNS Validation Fails
 
+| Symptom | Check |
+| --- | --- |
+| No DNS zones appear in the dashboard | Verify the provider's app settings and that its credential or identity can list zones. For Azure DNS, the identity needs access in the subscription that contains the zone. |
+| `No DNS zone was found` | Confirm the requested DNS name is under a configured zone, or use `dnsAlias`. |
+| Delegated name server error | Confirm the authoritative NS records match the provider's zone name servers. |
+| TXT record not found | Check resolver choice and verify the expected `_acme-challenge` record exists. For Custom DNS, increase `PropagationSeconds` if needed; other providers use a fixed delay. |
+| ACME order becomes invalid | Review the ACME problem details. After fixing the DNS problem, start a new operation. |
+
 Typical causes:
 
 - The configured DNS provider does not control the public zone being validated.

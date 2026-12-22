@@ -56,17 +56,17 @@ Acmebot is designed for teams that need to:
 
 ## Deployment
 
-Acmebot **v5 is generally available**. Deploy the latest release with a single click. The template provisions the required Function App ([Flex Consumption](https://learn.microsoft.com/en-us/azure/azure-functions/flex-consumption-plan)), Storage, Application Insights, Log Analytics, and optionally a new Key Vault.
+Acmebot **v5 is generally available**. Open the deployment guide to deploy the latest release from the Azure portal. The template provisions the required Function App ([Flex Consumption](https://learn.microsoft.com/en-us/azure/azure-functions/flex-consumption-plan)), Storage, Application Insights, Log Analytics, and optionally a new Key Vault.
 
 The v5 deployment template supports the Azure public cloud only because Flex Consumption is not available in Azure China or Azure Government.
 
-<a href="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2FuiFormDefinition.json" target="_blank"><img src="https://aka.ms/deploytoazurebutton" /></a>
+<a href="https://acmebot.dev/guide/deployment"><img src="https://aka.ms/deploytoazurebutton" alt="Deploy to Azure" /></a>
 
 For detailed setup instructions and DNS provider configuration, see the [Getting Started](https://acmebot.dev/guide/getting-started.html) guide.
 
 ## Sponsors
 
-[![ZEN Architects](docs/images/zenarchitects.png)](https://zenarchitects.co.jp)
+[![ZEN Architects](docs/public/images/zenarchitects.png)](https://zenarchitects.co.jp)
 
 Thank you for your support of our development. Interested in supporting the project? [Become a Sponsor](https://github.com/sponsors/shibayan)
 
