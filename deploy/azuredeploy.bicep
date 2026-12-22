@@ -381,16 +381,16 @@ module createNetwork 'modules/create_network.bicep' = if (integrateSubnet && !em
 }
 
 resource integrationSubnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' existing = if (integrateSubnet) {
+  // Wait for creation before ARM reads the live subnet settings.
+  dependsOn: [
+    createNetwork
+  ]
   scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
   name: '${subnetIdParts[8]}/${subnetIdParts[10]}'
 }
 
 // Evaluate the existing subnet before the nested deployment decides whether to update it.
 module configureSubnet 'modules/integration_subnet.bicep' = if (integrateSubnet) {
-  // Read the live subnet after creation so redeployments retain changes made outside this template.
-  dependsOn: [
-    createNetwork
-  ]
   scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
   params: {
     virtualNetworkName: subnetIdParts[8]

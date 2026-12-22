@@ -75,7 +75,8 @@ function Test-DeploymentTemplates {
         'network' -notin $networkResources.subnet.dependsOn) {
         throw 'Create the network before the subnet and preserve both on redeployment.'
     }
-    if ('createNetwork' -notin $resources.configureSubnet.dependsOn -or
+    if ('createNetwork' -notin $resources.integrationSubnet.dependsOn -or
+        'integrationSubnet' -notin $resources.configureSubnet.dependsOn -or
         'configureSubnet' -notin $resources.storageAccount.dependsOn -or
         'storageAccount' -notin $resources.functionApp.dependsOn) {
         throw 'Configure the integration subnet before creating storage and the Function App.'

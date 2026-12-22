@@ -74,6 +74,10 @@ When you enable VNet integration, the template reuses an existing `Microsoft.Sto
 
 Once the endpoint is ready, the template creates the storage account with the subnet restriction already in effect, then integrates the Function App with the subnet.
 
+::: warning Existing installations
+The standard template does not stage network changes for a running Function App. Enabling integration or switching subnets changes the storage firewall before the app moves to the selected subnet. This can interrupt access to runtime data and ACME state. If the app update fails, storage access can remain blocked. Plan a separate migration for an existing installation.
+:::
+
 The deploying identity also needs `Microsoft.Network/virtualNetworks/subnets/joinViaServiceEndpoint/action` on the subnet. See [Azure Storage virtual network rules](https://learn.microsoft.com/azure/storage/common/storage-network-security-virtual-networks).
 
 Enabling a [service endpoint](https://learn.microsoft.com/azure/virtual-network/virtual-network-service-endpoints-overview) changes the source addresses that Storage sees for the entire subnet. Check other apps that rely on public IP rules before deploying. Avoid concurrent subnet changes during deployment and include the endpoint in any separate template that manages the subnet.

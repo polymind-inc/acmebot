@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "2458243476507313720"
+      "templateHash": "10709915414212125785"
     }
   },
   "definitions": {
@@ -329,7 +329,10 @@
       "apiVersion": "2025-05-01",
       "subscriptionId": "[variables('subnetIdParts')[2]]",
       "resourceGroup": "[variables('subnetIdParts')[4]]",
-      "name": "[format('{0}/{1}', variables('subnetIdParts')[8], variables('subnetIdParts')[10])]"
+      "name": "[format('{0}/{1}', variables('subnetIdParts')[8], variables('subnetIdParts')[10])]",
+      "dependsOn": [
+        "createNetwork"
+      ]
     },
     "storageAccount": {
       "type": "Microsoft.Storage/storageAccounts",
@@ -679,7 +682,6 @@
         }
       },
       "dependsOn": [
-        "createNetwork",
         "integrationSubnet"
       ]
     },
