@@ -100,7 +100,7 @@ For example, include this entry in the `parameters` object of an ARM parameters 
 }
 ```
 
-Earlier template versions accepted an array directly. If your deployment still passes one, wrap it as `{ "settings": [...] }`. The portal deployment form does not use this parameter.
+Earlier template versions accepted an array directly. If your deployment still passes one, wrap it as `{ "settings": [...] }`. The portal deployment form always passes an empty `settings` array and has no field for custom values.
 
 Azure Resource Manager treats the entire object as sensitive and does not retain its values in deployment parameter history. If a parent template forwards secret values, its input parameters must also be secure. Keep secrets out of committed parameter files and command-line arguments, and prefer App Service Key Vault references for secret app settings. See [Deployment Parameters](../reference/security#deployment-parameters) for security boundaries and handling values passed through earlier template versions.
 
