@@ -77,13 +77,15 @@ function Test-DeploymentTemplates {
     }
     if ('createNetwork' -notin $resources.configureSubnet.dependsOn -or
         'configureSubnet' -notin $resources.storageAccount.dependsOn -or
-        'storageAccount' -notin $resources.functionApp.dependsOn -or
-        $resources.storageAccount.properties.networkAcls -notlike '*restrictedStorageAcls*') {
+        'storageAccount' -notin $resources.functionApp.dependsOn) {
         throw 'Configure the integration subnet before creating storage and the Function App.'
     }
 
     $acl = $deployment.variables.restrictedStorageAcls
-    if ($acl.defaultAction -ne 'Deny' -or $acl.bypass -ne 'None' -or $acl.virtualNetworkRules.Count -ne 1) {
+    if ($resources.storageAccount.properties.networkAcls -ne "[if(variables('integrateSubnet'), variables('restrictedStorageAcls'), null())]" -or
+        $acl.defaultAction -ne 'Deny' -or $acl.bypass -ne 'None' -or $acl.virtualNetworkRules.Count -ne 1 -or
+        $acl.virtualNetworkRules[0].id -ne "[parameters('virtualNetworkSubnetId')]" -or
+        $acl.virtualNetworkRules[0].action -ne 'Allow') {
         throw 'Restricted storage must allow only the integration subnet.'
     }
     foreach ($rule in 'ipRules', 'ipv6Rules', 'resourceAccessRules') {

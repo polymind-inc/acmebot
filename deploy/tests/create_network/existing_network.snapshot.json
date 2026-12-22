@@ -15,7 +15,11 @@
             }
           }
         ],
-        "serviceEndpoints": []
+        "serviceEndpoints": [
+          {
+            "service": "Microsoft.Storage"
+          }
+        ]
       }
     }
   ],

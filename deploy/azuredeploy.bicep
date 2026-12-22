@@ -24,7 +24,7 @@ param keyVault keyVaultSettingsType = {
   createNew: true
 }
 
-@description('Full resource ID of the new or existing integration subnet. Leave empty to disable virtual network integration.')
+@description('Full resource ID of the new or existing integration subnet. Setting this restricts storage access to that subnet. Leave empty to disable virtual network integration.')
 param virtualNetworkSubnetId string = ''
 
 @description('Address space for a new virtual network. Leave empty to use an existing network.')
@@ -32,9 +32,6 @@ param newVirtualNetworkAddressPrefixes string[] = []
 
 @description('IPv4 CIDR for a new integration subnet. Leave empty to use an existing subnet.')
 param newSubnetAddressPrefix string = ''
-
-@description('Restrict storage to the integration subnet and enable Microsoft.Storage on it if no Storage service endpoint exists. Ignored without virtual network integration.')
-param restrictStorageToSubnet bool = true
 
 @description('Monitoring configuration for Application Insights and Log Analytics.')
 param monitoring monitoringSettingsType = {
@@ -379,7 +376,6 @@ module createNetwork 'modules/create_network.bicep' = if (integrateSubnet && !em
     addressPrefixes: newVirtualNetworkAddressPrefixes
     subnetName: subnetIdParts[10]
     subnetPrefix: newSubnetAddressPrefix
-    restrictStorageToSubnet: restrictStorageToSubnet
     tags: tagsByResource[?'Microsoft.Network/virtualNetworks'] ?? {}
   }
 }
@@ -401,7 +397,6 @@ module configureSubnet 'modules/integration_subnet.bicep' = if (integrateSubnet)
     subnetName: subnetIdParts[10]
     subnetProperties: integrateSubnet ? integrationSubnet!.properties : {}
     expectedPrefix: newSubnetAddressPrefix
-    restrictStorageToSubnet: restrictStorageToSubnet
   }
 }
 
@@ -434,11 +429,7 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
     supportsHttpsTrafficOnly: true
     allowBlobPublicAccess: false
     minimumTlsVersion: 'TLS1_2'
-    // Only an explicit All networks selection should reopen previously restricted storage.
-    networkAcls: empty(virtualNetworkSubnetId) ? null : restrictStorageToSubnet ? restrictedStorageAcls : {
-      defaultAction: 'Allow'
-      virtualNetworkRules: []
-    }
+    networkAcls: integrateSubnet ? restrictedStorageAcls : null
   }
 
   resource blobServices 'blobServices' = {

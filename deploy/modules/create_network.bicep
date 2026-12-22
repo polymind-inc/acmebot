@@ -5,7 +5,6 @@ param virtualNetworkName string
 param addressPrefixes string[]
 param subnetName string
 param subnetPrefix string
-param restrictStorageToSubnet bool
 param tags object = {}
 
 // Never replace an existing network or its collection of subnets on redeployment.
@@ -35,6 +34,8 @@ resource subnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' = {
         }
       }
     ]
-    serviceEndpoints: restrictStorageToSubnet ? [{ service: 'Microsoft.Storage' }] : []
+    serviceEndpoints: [
+      { service: 'Microsoft.Storage' }
+    ]
   }
 }

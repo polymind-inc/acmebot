@@ -1307,21 +1307,6 @@
               }
             },
             {
-              "name": "storageAccess",
-              "type": "Microsoft.Common.OptionsGroup",
-              "label": "Storage account network access",
-              "toolTip": "Restrict storage access to the integration subnet. Clients outside the subnet cannot access storage data.",
-              "defaultValue": "Integration subnet only",
-              "constraints": {
-                "allowedValues": [
-                  { "label": "Integration subnet only", "value": "subnet" },
-                  { "label": "All networks", "value": "all" }
-                ],
-                "required": true
-              },
-              "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
-            },
-            {
               "name": "subnetDelegationNotice",
               "type": "Microsoft.Common.InfoBox",
               "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
@@ -1333,7 +1318,7 @@
             {
               "name": "storageEndpointNotice",
               "type": "Microsoft.Common.InfoBox",
-              "visible": "[and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').storageAccess, 'subnet'))]",
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
               "options": {
                 "style": "Info",
                 "text": "This deployment enables Microsoft.Storage if needed and restricts storage to the selected subnet at creation. Redeploying removes other firewall exceptions. Adding the endpoint requires subnet write permission and can affect other apps on the subnet."
@@ -1630,7 +1615,6 @@
         "virtualNetworkSubnetId": "[if(equals(steps('networkingStep').integration, 'enabled'), steps('networkingStep').subnetId, '')]",
         "newVirtualNetworkAddressPrefixes": "[if(and(equals(steps('networkingStep').integration, 'enabled'), not(steps('networkingStep').addSubnet), equals(steps('networkingStep').virtualNetwork.newOrExisting, 'new')), steps('networkingStep').virtualNetwork.addressPrefixes, parse('[]'))]",
         "newSubnetAddressPrefix": "[if(equals(steps('networkingStep').integration, 'enabled'), if(steps('networkingStep').addSubnet, steps('networkingStep').subnetPrefix, if(equals(steps('networkingStep').virtualNetwork.newOrExisting, 'new'), steps('networkingStep').virtualNetwork.subnets.integration.addressPrefix, '')), '')]",
-        "restrictStorageToSubnet": "[and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').storageAccess, 'subnet'))]",
         "monitoring": {
           "createLogAnalyticsWorkspace": "[equals(steps('loggingStep').createNew, 'create')]",
           "logAnalyticsWorkspaceResourceId": "[if(equals(steps('loggingStep').createNew, 'existing'), steps('loggingStep').logAnalyticsSelector.id, '')]"
