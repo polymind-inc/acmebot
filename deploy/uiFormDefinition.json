@@ -1289,6 +1289,91 @@
           ]
         },
         {
+          "name": "networkingStep",
+          "label": "Networking",
+          "elements": [
+            {
+              "name": "integration",
+              "type": "Microsoft.Common.OptionsGroup",
+              "label": "Virtual network integration",
+              "toolTip": "Route outbound Function App traffic through a virtual network. The dashboard and API remain publicly reachable.",
+              "defaultValue": "Disabled",
+              "constraints": {
+                "allowedValues": [
+                  { "label": "Disabled", "value": "disabled" },
+                  { "label": "Enabled", "value": "enabled" }
+                ],
+                "required": true
+              }
+            },
+            {
+              "name": "subnetDelegationNotice",
+              "type": "Microsoft.Common.InfoBox",
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
+              "options": {
+                "style": "Info",
+                "text": "New subnets are delegated to Microsoft.App/environments with Microsoft.Storage enabled. Existing subnets are left unchanged and must already have this delegation and a Microsoft.Storage or Microsoft.Storage.Global service endpoint."
+              }
+            },
+            {
+              "name": "storageEndpointNotice",
+              "type": "Microsoft.Common.InfoBox",
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
+              "options": {
+                "style": "Info",
+                "text": "This deployment restricts storage access to the selected subnet at creation. Redeploying removes other storage firewall exceptions."
+              }
+            },
+            {
+              "name": "virtualNetwork",
+              "type": "Microsoft.Network.VirtualNetworkCombo",
+              "label": {
+                "virtualNetwork": "Virtual network",
+                "subnets": "Subnets"
+              },
+              "toolTip": {
+                "virtualNetwork": "Create or select a virtual network in the deployment region.",
+                "subnets": "Create or select a /27 or larger subnet for Flex Consumption."
+              },
+              "defaultValue": {
+                "name": "[if(equals(steps('basics').namingRule, 'prefixed'), concat('vnet-', steps('basics').appPrefix), '')]",
+                "addressPrefixSize": "/16"
+              },
+              "scope": {
+                "subscriptionId": "[steps('basics').resourceScope.subscription.subscriptionId]",
+                "resourceGroupName": "[steps('basics').resourceScope.resourceGroup.name]",
+                "location": "[steps('basics').resourceScope.location.name]"
+              },
+              "constraints": {
+                "minAddressPrefixSize": "/27"
+              },
+              "subnets": {
+                "integration": {
+                  "label": "Integration subnet",
+                  "defaultValue": {
+                    "name": "snet-integration",
+                    "addressPrefixSize": "/24"
+                  },
+                  "constraints": {
+                    "minAddressPrefixSize": "/27"
+                  }
+                }
+              },
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
+            },
+            {
+              "name": "useSystemNameServer",
+              "type": "Microsoft.Common.CheckBox",
+              "label": "Use the system DNS resolver for DNS challenge checks",
+              "toolTip": "Select this if your network requires an internal resolver or blocks Google Public DNS.",
+              "constraints": {
+                "required": false
+              },
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
+            }
+          ]
+        },
+        {
           "name": "loggingStep",
           "label": "Logging",
           "elements": [
@@ -1356,6 +1441,7 @@
                 "Microsoft.Insights/components",
                 "Microsoft.Web/serverfarms",
                 "Microsoft.Web/sites",
+                "Microsoft.Network/virtualNetworks",
                 "Microsoft.KeyVault/vaults"
               ]
             }
@@ -1466,12 +1552,15 @@
           "createNew": "[equals(steps('keyvaultStep').createNew, 'create')]",
           "resourceId": "[if(equals(steps('keyvaultStep').createNew, 'existing'), steps('keyvaultStep').keyVaultSelector.id, '')]"
         },
+        "virtualNetworkSubnetId": "[if(equals(steps('networkingStep').integration, 'enabled'), concat('/subscriptions/', steps('basics').resourceScope.subscription.subscriptionId, '/resourceGroups/', if(equals(steps('networkingStep').virtualNetwork.newOrExisting, 'new'), steps('basics').resourceScope.resourceGroup.name, steps('networkingStep').virtualNetwork.resourceGroup), '/providers/Microsoft.Network/virtualNetworks/', steps('networkingStep').virtualNetwork.name, '/subnets/', steps('networkingStep').virtualNetwork.subnets.integration.name), '')]",
+        "newVirtualNetworkAddressPrefixes": "[if(and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').virtualNetwork.newOrExisting, 'new')), steps('networkingStep').virtualNetwork.addressPrefixes, parse('[]'))]",
+        "newSubnetAddressPrefix": "[if(and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').virtualNetwork.newOrExisting, 'new')), steps('networkingStep').virtualNetwork.subnets.integration.addressPrefix, '')]",
         "monitoring": {
           "createLogAnalyticsWorkspace": "[equals(steps('loggingStep').createNew, 'create')]",
           "logAnalyticsWorkspaceResourceId": "[if(equals(steps('loggingStep').createNew, 'existing'), steps('loggingStep').logAnalyticsSelector.id, '')]"
         },
         "additionalAppSettings": {
-          "settings": []
+          "settings": "[if(and(equals(steps('networkingStep').integration, 'enabled'), steps('networkingStep').useSystemNameServer), parse('[{\"name\":\"Acmebot__UseSystemNameServer\",\"value\":\"true\"}]'), parse('[]'))]"
         }
       }
     }

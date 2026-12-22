@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "17394842526826689544"
+      "templateHash": "10318793714312626121"
     }
   },
   "definitions": {
@@ -144,6 +144,30 @@
         "description": "Key Vault deployment target for certificates."
       }
     },
+    "virtualNetworkSubnetId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Full resource ID of the integration subnet. Storage access is restricted to this subnet. Existing subnets must already have the Microsoft.App/environments delegation and a Storage service endpoint. Leave empty to disable integration."
+      }
+    },
+    "newVirtualNetworkAddressPrefixes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "defaultValue": [],
+      "metadata": {
+        "description": "Address space for a new virtual network. Leave empty to use an existing network."
+      }
+    },
+    "newSubnetAddressPrefix": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "IPv4 CIDR for a new integration subnet. Leave empty to use an existing subnet."
+      }
+    },
     "monitoring": {
       "$ref": "#/definitions/monitoringSettingsType",
       "defaultValue": {
@@ -200,6 +224,8 @@
     "createKeyVault": "[parameters('keyVault').createNew]",
     "createLogAnalyticsWorkspace": "[parameters('monitoring').createLogAnalyticsWorkspace]",
     "useUserAssignedIdentity": "[equals(parameters('managedIdentity').type, 'UserAssigned')]",
+    "integrateSubnet": "[not(empty(parameters('virtualNetworkSubnetId')))]",
+    "subnetIdParts": "[split(parameters('virtualNetworkSubnetId'), '/')]",
     "userAssignedIdentityResourceId": "[coalesce(tryGet(parameters('managedIdentity'), 'userAssignedResourceId'), '')]",
     "existingKeyVaultResourceId": "[coalesce(tryGet(parameters('keyVault'), 'resourceId'), '')]",
     "existingLogAnalyticsWorkspaceResourceId": "[coalesce(tryGet(parameters('monitoring'), 'logAnalyticsWorkspaceResourceId'), '')]",
@@ -237,6 +263,19 @@
     "unitedDomainsProvider": "[coalesce(tryGet(parameters('dnsProvider'), 'unitedDomains'), createObject())]",
     "dnsProviderType": "[coalesce(tryGet(parameters('dnsProvider'), 'type'), '')]",
     "dnsProviderAppSettings": "[if(equals(variables('dnsProviderType'), 'Akamai'), createArray(createObject('name', 'Acmebot__Akamai__Host', 'value', coalesce(tryGet(variables('akamaiDnsProvider'), 'host'), '')), createObject('name', 'Acmebot__Akamai__ClientToken', 'value', coalesce(tryGet(variables('akamaiDnsProvider'), 'clientToken'), '')), createObject('name', 'Acmebot__Akamai__ClientSecret', 'value', coalesce(tryGet(variables('akamaiDnsProvider'), 'clientSecret'), '')), createObject('name', 'Acmebot__Akamai__AccessToken', 'value', coalesce(tryGet(variables('akamaiDnsProvider'), 'accessToken'), ''))), if(equals(variables('dnsProviderType'), 'Route53'), createArray(createObject('name', 'Acmebot__Route53__RoleArn', 'value', coalesce(tryGet(variables('route53DnsProvider'), 'roleArn'), '')), createObject('name', 'Acmebot__Route53__AccessKey', 'value', coalesce(tryGet(variables('route53DnsProvider'), 'accessKey'), '')), createObject('name', 'Acmebot__Route53__SecretKey', 'value', coalesce(tryGet(variables('route53DnsProvider'), 'secretKey'), ''))), if(equals(variables('dnsProviderType'), 'AzureDns'), createArray(createObject('name', 'Acmebot__AzureDns__SubscriptionId', 'value', coalesce(tryGet(variables('azureDnsProvider'), 'subscriptionId'), subscription().subscriptionId))), if(equals(variables('dnsProviderType'), 'AzurePrivateDns'), createArray(createObject('name', 'Acmebot__AzurePrivateDns__SubscriptionId', 'value', coalesce(tryGet(variables('azurePrivateDnsProvider'), 'subscriptionId'), subscription().subscriptionId))), if(equals(variables('dnsProviderType'), 'Cloudflare'), createArray(createObject('name', 'Acmebot__Cloudflare__ApiToken', 'value', coalesce(tryGet(variables('cloudflareDnsProvider'), 'apiToken'), ''))), if(equals(variables('dnsProviderType'), 'CustomDns'), createArray(createObject('name', 'Acmebot__CustomDns__Endpoint', 'value', coalesce(tryGet(variables('customDnsProvider'), 'endpoint'), '')), createObject('name', 'Acmebot__CustomDns__ApiKey', 'value', coalesce(tryGet(variables('customDnsProvider'), 'apiKey'), '')), createObject('name', 'Acmebot__CustomDns__ApiKeyHeaderName', 'value', coalesce(tryGet(variables('customDnsProvider'), 'apiKeyHeaderName'), 'X-Api-Key')), createObject('name', 'Acmebot__CustomDns__PropagationSeconds', 'value', coalesce(tryGet(variables('customDnsProvider'), 'propagationSeconds'), '180'))), if(equals(variables('dnsProviderType'), 'DnsMadeEasy'), createArray(createObject('name', 'Acmebot__DnsMadeEasy__ApiKey', 'value', coalesce(tryGet(variables('dnsMadeEasyProvider'), 'apiKey'), '')), createObject('name', 'Acmebot__DnsMadeEasy__SecretKey', 'value', coalesce(tryGet(variables('dnsMadeEasyProvider'), 'secretKey'), ''))), if(equals(variables('dnsProviderType'), 'GandiLiveDns'), createArray(createObject('name', 'Acmebot__GandiLiveDns__ApiKey', 'value', coalesce(tryGet(variables('gandiLiveDnsProvider'), 'apiKey'), ''))), if(equals(variables('dnsProviderType'), 'GoDaddy'), createArray(createObject('name', 'Acmebot__GoDaddy__ApiKey', 'value', coalesce(tryGet(variables('goDaddyProvider'), 'apiKey'), '')), createObject('name', 'Acmebot__GoDaddy__ApiSecret', 'value', coalesce(tryGet(variables('goDaddyProvider'), 'apiSecret'), ''))), if(equals(variables('dnsProviderType'), 'GoogleDns'), createArray(createObject('name', 'Acmebot__GoogleDns__KeyFile64', 'value', coalesce(tryGet(variables('googleDnsProvider'), 'keyFile64'), '')), createObject('name', 'Acmebot__GoogleDns__ProjectId', 'value', coalesce(tryGet(variables('googleDnsProvider'), 'projectId'), '')), createObject('name', 'Acmebot__GoogleDns__PoolProvider', 'value', coalesce(tryGet(variables('googleDnsProvider'), 'poolProvider'), '')), createObject('name', 'Acmebot__GoogleDns__ServiceAccount', 'value', coalesce(tryGet(variables('googleDnsProvider'), 'serviceAccount'), '')), createObject('name', 'Acmebot__GoogleDns__ManagedIdentityClientId', 'value', coalesce(tryGet(variables('googleDnsProvider'), 'managedIdentityClientId'), ''))), if(equals(variables('dnsProviderType'), 'IonosDns'), createArray(createObject('name', 'Acmebot__IonosDns__ApiKey', 'value', coalesce(tryGet(variables('ionosDnsProvider'), 'apiKey'), ''))), if(equals(variables('dnsProviderType'), 'Ovh'), createArray(createObject('name', 'Acmebot__Ovh__ApplicationKey', 'value', coalesce(tryGet(variables('ovhProvider'), 'applicationKey'), '')), createObject('name', 'Acmebot__Ovh__ApplicationSecret', 'value', coalesce(tryGet(variables('ovhProvider'), 'applicationSecret'), '')), createObject('name', 'Acmebot__Ovh__ConsumerKey', 'value', coalesce(tryGet(variables('ovhProvider'), 'consumerKey'), ''))), if(equals(variables('dnsProviderType'), 'PowerDns'), createArray(createObject('name', 'Acmebot__PowerDns__Endpoint', 'value', coalesce(tryGet(variables('powerDnsProvider'), 'endpoint'), '')), createObject('name', 'Acmebot__PowerDns__ApiKey', 'value', coalesce(tryGet(variables('powerDnsProvider'), 'apiKey'), '')), createObject('name', 'Acmebot__PowerDns__ServerId', 'value', coalesce(tryGet(variables('powerDnsProvider'), 'serverId'), 'localhost'))), if(equals(variables('dnsProviderType'), 'Regfish'), createArray(createObject('name', 'Acmebot__Regfish__ApiKey', 'value', coalesce(tryGet(variables('regfishProvider'), 'apiKey'), ''))), if(equals(variables('dnsProviderType'), 'TransIp'), createArray(createObject('name', 'Acmebot__TransIp__CustomerName', 'value', coalesce(tryGet(variables('transIpProvider'), 'customerName'), '')), createObject('name', 'Acmebot__TransIp__PrivateKeyName', 'value', coalesce(tryGet(variables('transIpProvider'), 'privateKeyName'), ''))), if(equals(variables('dnsProviderType'), 'UnitedDomains'), createArray(createObject('name', 'Acmebot__UnitedDomains__ApiKey', 'value', coalesce(tryGet(variables('unitedDomainsProvider'), 'apiKey'), ''))), createArray()))))))))))))))))]",
+    "restrictedStorageAcls": {
+      "defaultAction": "Deny",
+      "bypass": "None",
+      "ipRules": [],
+      "ipv6Rules": [],
+      "resourceAccessRules": [],
+      "virtualNetworkRules": [
+        {
+          "id": "[parameters('virtualNetworkSubnetId')]",
+          "action": "Allow"
+        }
+      ]
+    },
     "workspaceResourceId": "[coalesce(if(variables('createLogAnalyticsWorkspace'), resourceId('Microsoft.OperationalInsights/workspaces', variables('workspaceName')), null()), variables('existingLogAnalyticsWorkspaceResourceId'))]",
     "functionAppIdentity": "[if(variables('useUserAssignedIdentity'), createObject('type', 'UserAssigned', 'userAssignedIdentities', createObject(format('{0}', variables('userAssignedIdentityResourceId')), createObject())), createObject('type', 'SystemAssigned'))]"
   },
@@ -296,8 +335,12 @@
       "properties": {
         "supportsHttpsTrafficOnly": true,
         "allowBlobPublicAccess": false,
-        "minimumTlsVersion": "TLS1_2"
-      }
+        "minimumTlsVersion": "TLS1_2",
+        "networkAcls": "[if(variables('integrateSubnet'), variables('restrictedStorageAcls'), null())]"
+      },
+      "dependsOn": [
+        "createNetwork"
+      ]
     },
     "workspace": {
       "condition": "[variables('createLogAnalyticsWorkspace')]",
@@ -355,6 +398,7 @@
         "clientAffinityEnabled": false,
         "httpsOnly": true,
         "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('appServicePlanName'))]",
+        "virtualNetworkSubnetId": "[if(empty(parameters('virtualNetworkSubnetId')), null(), parameters('virtualNetworkSubnetId'))]",
         "functionAppConfig": {
           "deployment": {
             "storage": {
@@ -393,18 +437,6 @@
         "userAssignedIdentity"
       ]
     },
-    "functionAppDeploy": {
-      "type": "Microsoft.Web/sites/extensions",
-      "apiVersion": "2025-03-01",
-      "name": "[format('{0}/{1}', variables('functionAppName'), 'onedeploy')]",
-      "properties": {
-        "packageUri": "[parameters('appPackageUri')]",
-        "type": "zip"
-      },
-      "dependsOn": [
-        "functionApp"
-      ]
-    },
     "newKeyVault": {
       "condition": "[variables('createKeyVault')]",
       "type": "Microsoft.KeyVault/vaults",
@@ -419,6 +451,137 @@
           "name": "[parameters('keyVaultSkuName')]"
         },
         "enableRbacAuthorization": true
+      }
+    },
+    "functionAppDeploy": {
+      "type": "Microsoft.Web/sites/extensions",
+      "apiVersion": "2025-03-01",
+      "name": "[format('{0}/{1}', variables('functionAppName'), 'onedeploy')]",
+      "properties": {
+        "packageUri": "[parameters('appPackageUri')]",
+        "type": "zip"
+      },
+      "dependsOn": [
+        "existingKeyVaultRoleAssignment",
+        "functionApp",
+        "newKeyVaultRoleAssignment",
+        "storageAccount::blobServices::deploymentContainer",
+        "storageAccount::blobServices::stateContainer"
+      ]
+    },
+    "createNetwork": {
+      "condition": "[and(variables('integrateSubnet'), not(empty(parameters('newSubnetAddressPrefix'))))]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('createNetwork-{0}', uniqueString('createNetwork', deployment().name))]",
+      "subscriptionId": "[variables('subnetIdParts')[2]]",
+      "resourceGroup": "[variables('subnetIdParts')[4]]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "virtualNetworkName": {
+            "value": "[variables('subnetIdParts')[8]]"
+          },
+          "addressPrefixes": {
+            "value": "[parameters('newVirtualNetworkAddressPrefixes')]"
+          },
+          "subnetName": {
+            "value": "[variables('subnetIdParts')[10]]"
+          },
+          "subnetPrefix": {
+            "value": "[parameters('newSubnetAddressPrefix')]"
+          },
+          "tags": {
+            "value": "[coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.Network/virtualNetworks'), createObject())]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.48.1.52935",
+              "templateHash": "17986412368015570971"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string"
+            },
+            "virtualNetworkName": {
+              "type": "string"
+            },
+            "addressPrefixes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "subnetName": {
+              "type": "string"
+            },
+            "subnetPrefix": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "object",
+              "defaultValue": {}
+            }
+          },
+          "resources": {
+            "network": {
+              "condition": "[not(empty(parameters('addressPrefixes')))]",
+              "@options": {
+                "onlyIfNotExists": []
+              },
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2025-05-01",
+              "name": "[parameters('virtualNetworkName')]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "addressSpace": {
+                  "addressPrefixes": "[parameters('addressPrefixes')]"
+                }
+              }
+            },
+            "subnet": {
+              "@options": {
+                "onlyIfNotExists": []
+              },
+              "type": "Microsoft.Network/virtualNetworks/subnets",
+              "apiVersion": "2025-05-01",
+              "name": "[format('{0}/{1}', parameters('virtualNetworkName'), parameters('subnetName'))]",
+              "properties": {
+                "addressPrefix": "[parameters('subnetPrefix')]",
+                "delegations": [
+                  {
+                    "name": "flexConsumption",
+                    "properties": {
+                      "serviceName": "Microsoft.App/environments"
+                    }
+                  }
+                ],
+                "serviceEndpoints": [
+                  {
+                    "service": "Microsoft.Storage"
+                  }
+                ]
+              },
+              "dependsOn": [
+                "network"
+              ]
+            }
+          }
+        }
       }
     },
     "newKeyVaultRoleAssignment": {
