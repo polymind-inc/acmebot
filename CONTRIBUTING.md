@@ -85,6 +85,8 @@ az bicep build -f ./deploy/migrate/azuredeploy.bicep
 
 Commit regenerated ARM JSON files alongside Bicep changes. The Bicep scope
 compares temporary builds with all three JSON files without overwriting them.
+It also downloads the [Azure portal UI form schema](https://schema.management.azure.com/schemas/2021-09-09/uiFormDefinition.schema.json)
+and validates the standard, update, and migration forms against it.
 
 These commands match the checks in the [CI](.github/workflows/ci.yml) and [Docs](.github/workflows/docs.yml) workflows.
 

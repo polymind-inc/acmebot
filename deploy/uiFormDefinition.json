@@ -1326,7 +1326,7 @@
               "type": "Microsoft.Common.InfoBox",
               "visible": "[and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').storageAccess, 'subnet'))]",
               "options": {
-                "icon": "Info",
+                "style": "Info",
                 "text": "This deployment enables Microsoft.Storage if needed and restricts storage to the selected subnet at creation. Redeploying removes other firewall exceptions. Adding the endpoint requires subnet write permission and can affect other apps on the subnet."
               }
             },

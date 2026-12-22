@@ -44,9 +44,17 @@ function Get-ValidationScopes {
 }
 
 function Test-DeploymentTemplates {
+    $schemaUri = 'https://schema.management.azure.com/schemas/2021-09-09/uiFormDefinition.schema.json'
+    $schema = (Invoke-WebRequest -Uri $schemaUri -TimeoutSec 30 -MaximumRetryCount 2).Content
     $output = New-TemporaryFile
     try {
-        foreach ($template in 'deploy/azuredeploy', 'deploy/update/azuredeploy', 'deploy/migrate/azuredeploy') {
+        foreach ($directory in 'deploy', 'deploy/update', 'deploy/migrate') {
+            $form = "$directory/uiFormDefinition.json"
+            if (!(Test-Json -Json (Get-Content -Raw -LiteralPath $form) -Schema $schema)) {
+                throw "$form does not match $schemaUri"
+            }
+
+            $template = "$directory/azuredeploy"
             az bicep build -f "$template.bicep" --outfile $output.FullName
             $expected = Get-Content -Raw -LiteralPath "$template.json"
             $actual = Get-Content -Raw -LiteralPath $output.FullName
