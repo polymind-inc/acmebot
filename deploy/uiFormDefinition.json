@@ -1321,7 +1321,7 @@
               "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
               "options": {
                 "style": "Info",
-                "text": "This deployment restricts storage access to the selected subnet at creation. Redeploying removes other storage firewall exceptions."
+                "text": "This deployment restricts storage access to the selected subnet at creation."
               }
             },
             {
