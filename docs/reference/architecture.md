@@ -12,7 +12,7 @@ Acmebot is a Function App that coordinates ACME certificate orders, DNS-01 valid
 | --- | --- |
 | Dashboard | Browser UI for certificate operations. |
 | HTTP API | Authenticated endpoints for certificate and DNS operations. |
-| Durable Functions | Long-running issuance, renewal, and revocation orchestration. |
+| Durable Functions | Long-running issuance and renewal orchestration. Revocation completes within its HTTP request. |
 | DNS providers | Create and delete DNS-01 TXT records. |
 | ACME client | Communicates with the configured ACME directory. |
 | Key Vault certificate client | Creates certificate operations and merges issued certificate chains. |

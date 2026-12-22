@@ -54,6 +54,7 @@ Recommended scopes:
 | Resource | Permission |
 | --- | --- |
 | Key Vault | `Key Vault Certificates Officer` or equivalent certificate permissions. |
+| Key Vault key for TransIP | `Key Vault Crypto User`, or the **Get** and **Sign** key permissions. Required only when using TransIP DNS. |
 | Azure DNS zone | `DNS Zone Contributor` or a narrower custom role. |
 | Azure Private DNS zone | `Private DNS Zone Contributor` or a narrower custom role. |
 | Route 53 IAM role | Trust policy that allows the selected managed identity web identity token to assume the role. |

@@ -89,6 +89,14 @@ Acmebot sends the requested profile to the CA when creating the order. If the CA
 
 Use a staging endpoint first when one is available. Staging validates DNS permissions, dashboard authentication, webhook delivery, and Key Vault access without consuming production issuance limits.
 
+For Let's Encrypt, use the [staging environment](https://letsencrypt.org/docs/staging-environment/):
+
+```text
+Acmebot__Endpoint=https://acme-staging-v02.api.letsencrypt.org/directory
+```
+
+Staging certificates are not publicly trusted. For other CAs, check whether they provide a test endpoint.
+
 To move to production:
 
 1. Change `Acmebot__Endpoint` to the production directory URL.

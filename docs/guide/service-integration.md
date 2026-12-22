@@ -26,13 +26,13 @@ Treat issuance and rollout as two connected workflows:
 | Azure service | Recommended pattern | Rotation behavior |
 | --- | --- | --- |
 | App Service, Azure Functions, Web App for Containers | Import the Key Vault certificate into App Service certificates, then bind it to a custom domain. | App Service syncs newer Key Vault versions automatically, typically within 24 hours. |
-| Azure Container Apps | Import the certificate from Key Vault into the Container Apps environment and bind it to the custom domain. | Review Container Apps certificate limitations before choosing key type and curve. |
-| Application Gateway v2 | Reference a Key Vault certificate or secret for HTTPS listeners. | Use a versionless secret identifier so new versions are picked up automatically. |
-| Azure Front Door Standard/Premium | Add the Key Vault certificate as a Front Door secret and select `Latest`. | Front Door deploys the newer version automatically when the certificate is renewed. |
-| API Management | Configure custom domains with Key Vault-backed certificates. | Keep the API Management identity authorized to read the Key Vault certificate. |
-| Azure Web PubSub | Create a custom certificate from Key Vault, then bind it to the custom domain. | Leave the Key Vault secret version empty so Web PubSub can apply newer versions automatically. |
+| Azure Container Apps | Import the certificate from Key Vault into the Container Apps environment and bind it to the custom domain. | Container Apps applies newer versions automatically within 12 hours. ECDSA P-384 and P-521 certificates are not supported. |
+| Application Gateway v2 | Reference a Key Vault certificate or secret for HTTPS listeners. | With a versionless secret identifier, Application Gateway checks for newer versions every four hours. |
+| Azure Front Door Standard/Premium | Add the Key Vault certificate as a Front Door secret and select `Latest`. | Front Door deploys the newer version automatically within 72 hours. |
+| API Management | Configure custom domains with Key Vault-backed certificates. | API Management synchronizes newer versions automatically, which can take several hours or longer. Select **Sync certificates** in the portal to start it manually. |
+| Azure Web PubSub | Create a custom certificate from Key Vault, then bind it to the custom domain. | With the secret version left empty, Web PubSub applies newer versions automatically, typically within an hour. |
 | Azure Event Grid Namespaces | Assign custom domains to the namespace HTTP and MQTT hostnames with a Key Vault certificate and managed identity. | Use an unversioned Key Vault certificate URL and complete TXT ownership validation. |
-| Azure SignalR Service | Configure a custom domain with a certificate stored in Key Vault. | Verify service-specific certificate sync after renewal. |
+| Azure SignalR Service | Configure a custom domain with a certificate stored in Key Vault. | With the secret version left empty, SignalR Service applies newer versions automatically, usually within an hour. |
 | Virtual Machines | Use the Key Vault VM extension or your own provisioning workflow to install the certificate. | Your workflow controls rollout and reload timing. |
 
 ## App Service
@@ -51,7 +51,7 @@ If Key Vault shows a renewed certificate but App Service still serves the old on
 
 ## Azure Container Apps
 
-Container Apps can import a Key Vault certificate into the environment for custom domains served directly by Container Apps. Before selecting the key type, review the current Container Apps certificate limitations; if you standardize on ECDSA certificates, confirm the curve is supported.
+Container Apps can import a Key Vault certificate into the environment for custom domains served directly by Container Apps. ECDSA P-384 and P-521 certificates are not supported, so use RSA or P-256.
 
 Reference: [Import certificates from Azure Key Vault to Azure Container Apps](https://learn.microsoft.com/azure/container-apps/key-vault-certificates-manage)
 

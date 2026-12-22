@@ -209,7 +209,23 @@ The deployment template also configures platform settings such as:
 | `DEPLOYMENT_STORAGE_CONNECTION_STRING` | Flex Consumption package deployment storage connection string. |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | Application Insights telemetry connection string. |
 
-Do not remove these settings from deployed Function Apps.
+Do not remove these settings from deployed Function Apps, except when replacing `AzureWebJobsStorage` with an identity-based connection as described below.
+
+### Identity-Based Storage Connection
+
+The deployment template uses a connection string for `AzureWebJobsStorage`. To use a managed identity for Functions runtime data and Acmebot state instead, remove `AzureWebJobsStorage` and add these settings:
+
+| Setting | Description |
+| --- | --- |
+| `AzureWebJobsStorage__accountName` | Storage account name. |
+| `AzureWebJobsStorage__credential` | Set to `managedidentity` when using a user-assigned identity. |
+| `AzureWebJobsStorage__clientId` | Client ID of the user-assigned identity. Omit it to use the system-assigned identity. |
+
+Before changing the settings, grant the identity `Storage Blob Data Owner`, `Storage Queue Data Contributor`, and `Storage Table Data Contributor` on the storage account. This connection does not use `Acmebot__ManagedIdentityClientId`. See [Configure connections in Azure Functions](https://learn.microsoft.com/azure/azure-functions/manage-connections).
+
+Acmebot uses the connection string if `AzureWebJobsStorage` is still present. `DEPLOYMENT_STORAGE_CONNECTION_STRING` is a separate connection for the deployment package and is still required.
+
+### Application Insights Authentication
 
 By default, the Functions host and .NET worker send telemetry using the instrumentation key in `APPLICATIONINSIGHTS_CONNECTION_STRING`. To use Microsoft Entra ID, keep the connection string, grant the Function App's managed identity `Monitoring Metrics Publisher` on the Application Insights resource, and add [`APPLICATIONINSIGHTS_AUTHENTICATION_STRING`](https://learn.microsoft.com/azure/azure-functions/functions-app-settings#applicationinsights_authentication_string) to the Function App settings:
 

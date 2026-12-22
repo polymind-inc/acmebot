@@ -43,7 +43,7 @@ Only enabled certificates with Acmebot metadata for the current endpoint are sel
 
 ## DNS Zone List
 
-The dashboard lists zones from all configured DNS providers. A provider that fails to list zones is dropped from the result, so check Application Insights if an expected provider is missing.
+The dashboard lists zones from all configured DNS providers. If a provider fails to list its zones, none of its zones appear, while zones from other providers remain available. Check Application Insights if expected zones are missing.
 
 Load the zone list before issuing your first certificate. This confirms that DNS credentials, managed identity permissions, and network access are configured correctly.
 

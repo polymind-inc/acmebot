@@ -236,6 +236,17 @@ Returns automatic renewal status for certificates visible to Acmebot.
 ]
 ```
 
+`nextCheck` and `lastCheckedAt` are `null` when no value is available. `statusKind` groups the `status` values:
+
+| `statusKind` | `status` | Meaning |
+| --- | --- | --- |
+| `scheduled` | `Scheduled` | Waiting until `nextCheck`. |
+| `active` | `Renewing` | Automatic renewal is in progress. |
+| `pending` | `Not scheduled`, `Checking` | Waiting for the daily timer to start the scheduler, or refreshing the status. |
+| `attention` | `Retrying`, `Stopped`, `Needs attention` | Renewal failed and will be retried, or the scheduler is not running. See `message`. |
+| `disabled` | `Disabled` | The certificate is disabled, so automatic renewal is paused. |
+| `neutral` | `Not managed` | The certificate is not managed by the current Acmebot endpoint. |
+
 ## Manual Renewal
 
 ```http
@@ -266,7 +277,9 @@ Common statuses:
 
 | Status | Meaning |
 | --- | --- |
+| `400` | Request validation failed or operation instance was not found. |
 | `401` | Request is not authenticated. |
 | `403` | User does not have the required app role. |
-| `400` | Request validation failed or operation instance was not found. |
+| `404` | The certificate to renew or revoke was not found. |
+| `409` | The certificate is not managed by Acmebot, or a certificate to revoke was issued through another ACME endpoint. |
 | `500` | Operation failed unexpectedly. |

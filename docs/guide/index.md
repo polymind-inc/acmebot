@@ -36,7 +36,7 @@ Key Vault is the certificate store. Acmebot starts a Key Vault certificate opera
 
 ### DNS Providers
 
-Acmebot uses DNS-01 validation only. This supports wildcard certificates and works even when the protected application is not publicly reachable. Configure at least one DNS provider before starting the Function App.
+Acmebot uses DNS-01 validation only. This supports wildcard certificates and works even when the protected application is not publicly reachable. Configure at least one DNS provider unless your CA validates domains outside ACME and you use [prevalidated authorization](../reference/api#using-prevalidated-authorization).
 
 ### Certificate Authorities
 

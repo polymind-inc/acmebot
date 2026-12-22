@@ -6,13 +6,13 @@ description: "Configure ACME DNS-01 validation for Acmebot with Azure DNS, Cloud
 
 Acmebot uses ACME DNS-01 validation. Every certificate operation creates one or more `_acme-challenge` TXT records, waits for propagation, asks the ACME server to validate them, and then deletes the records.
 
-Configure at least one DNS provider under the `Acmebot` configuration section before starting the Function App.
+For DNS-01 validation, configure at least one DNS provider under the `Acmebot` configuration section. No provider is needed if every certificate uses [prevalidated authorization](../reference/api#using-prevalidated-authorization).
 
 ## Provider Selection
 
 When a certificate is issued, Acmebot lists zones from the configured providers and finds the most specific zone that matches each requested DNS name.
 
-Every certificate request must specify `dnsProviderName`. Choose the provider explicitly in the dashboard or pass it with `--dns-provider` when using the CLI.
+Every DNS-01 certificate request must specify `dnsProviderName`. Choose the provider explicitly in the dashboard or pass it with `--dns-provider` when using the CLI.
 
 ## Credential Storage
 
@@ -425,7 +425,7 @@ Acmebot__TransIp__CustomerName=<customer-name>
 Acmebot__TransIp__PrivateKeyName=<key-name>
 ```
 
-The app-wide managed identity must be allowed to use the Key Vault key for signing.
+The app-wide managed identity must be allowed to read the Key Vault key and sign with it. The deployment template assigns only `Key Vault Certificates Officer`, which does not include key operations. For a vault that uses Azure RBAC, also assign `Key Vault Crypto User` on the key or vault. For a vault that uses access policies, grant the **Get** and **Sign** key permissions.
 
 ## UnitedDomains
 
@@ -446,5 +446,4 @@ Acmebot__UnitedDomains__ApiKey=<api-key>
 | No DNS zones appear in the dashboard | Verify provider credentials and that the provider can list zones. |
 | `No DNS zone was found` | Confirm the requested DNS name is under a configured zone or use `dnsAlias`. |
 | Delegated name server error | Confirm the authoritative NS records match the provider's zone name servers. |
-| TXT record not found | Increase provider propagation delay, check resolver choice, and verify the expected `_acme-challenge` record exists. |
-| Multiple providers match | Select the provider explicitly in the dashboard. |
+| TXT record not found | Check resolver choice and verify the expected `_acme-challenge` record exists. For Custom DNS, increase `PropagationSeconds` if needed; other providers use a fixed delay. |

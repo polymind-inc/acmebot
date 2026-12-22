@@ -204,9 +204,12 @@ function scrollToSection(event: MouseEvent, selector: string) {
           <div class="provider-card">Akamai Edge DNS</div>
           <div class="provider-card">DNS Made Easy</div>
           <div class="provider-card">Gandi LiveDNS</div>
+          <div class="provider-card">IONOS DNS</div>
           <div class="provider-card">OVH</div>
-          <div class="provider-card">TransIP DNS</div>
           <div class="provider-card">PowerDNS</div>
+          <div class="provider-card">Regfish</div>
+          <div class="provider-card">TransIP DNS</div>
+          <div class="provider-card">UnitedDomains</div>
           <div class="provider-card">Custom DNS</div>
         </div>
         <p class="providers-note">Need another provider? The Custom DNS provider can connect Acmebot to your own DNS automation API.</p>

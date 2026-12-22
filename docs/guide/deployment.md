@@ -62,7 +62,7 @@ The standard deployment creates:
 | Function App | Hosts the dashboard, HTTP API, timers, and Durable Functions orchestrations. |
 | Flex Consumption plan | Runs the Linux Function App on the `FC1` SKU. |
 | Storage account | Stores Functions runtime data, deployment package data, and Acmebot state. |
-| Blob container `acmebot-state` | Stores ACME account and nonce state when running in Azure. |
+| Blob container `acmebot-state` | Stores the ACME account details and account key. |
 | Blob deployment container | Stores the package used by Flex Consumption deployment. |
 | Application Insights | Collects runtime and dependency telemetry. |
 | Log Analytics workspace | Backs the Application Insights resource. |
@@ -107,7 +107,7 @@ Azure Resource Manager treats the entire object as sensitive and does not retain
 ## Post-Deployment Steps
 
 1. For DNS-01 with Azure DNS or Azure Private DNS, assign DNS zone permissions to the Function App identity.
-2. Enable App Service Authentication and require authenticated requests.
+2. [Enable App Service Authentication](./getting-started#_4-enable-dashboard-authentication) and require authenticated requests.
 3. Open the dashboard and confirm certificates load. If you configured a DNS provider, check that its zones load.
 4. Issue a test certificate from a staging ACME endpoint or a low-risk domain. If you selected **None (prevalidated authorization)**, use the REST API after your CA has validated the test domain.
 5. Review Application Insights for failures or repeated retry messages.
@@ -117,6 +117,8 @@ Azure Resource Manager treats the entire object as sensitive and does not retain
 Use the update template to redeploy the application package while preserving existing resources and app settings.
 
 [Update an existing deployment](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fupdate%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fupdate%2FuiFormDefinition.json)
+
+Before upgrading from v5.1.5 or earlier to v5.1.6 or later, allow in-progress certificate issuance and renewal operations to finish. Operations started by the earlier version cannot resume after the update because the workflow data format changed. Certificates that are only waiting for their next renewal check are not affected.
 
 The update flow asks for the existing Function App and package version. It deploys the `acmebot.zip` asset from GitHub Releases and does not recreate Key Vault, Storage, or monitoring resources.
 

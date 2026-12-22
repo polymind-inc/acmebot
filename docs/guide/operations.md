@@ -44,7 +44,7 @@ Other certificates keep their own schedules.
 
 ## Durable Functions History
 
-When upgrading from the issuance workflow that enumerates zones separately in each DNS activity, allow in-flight certificate issuance operations to finish before deploying. DNS activity inputs and the precondition output now carry zone data, so previously persisted issuance histories cannot be replayed with the new formats. Renewal schedulers waiting between issuance operations can continue normally.
+Before upgrading from v5.1.5 or earlier, allow in-progress issuance and renewal operations to finish. See [Updating an Existing Deployment](./deployment#updating-an-existing-deployment).
 
 The `PurgeInstanceHistory` timer runs monthly and deletes completed or failed Durable Functions history older than one month, so the storage account does not accumulate old orchestration history.
 
@@ -89,6 +89,36 @@ Acmebot__Webhook__Events=Failed
 ```
 
 Supported event values are `Completed`, `Failed`, `All`, and `None`. Combine `Completed` and `Failed` with a comma when listing them explicitly. The legacy `Acmebot__Webhook=https://example.com/webhook` setting remains supported with automatic payload detection and all events enabled.
+
+### Generic payload
+
+A completed operation sends:
+
+```json
+{
+  "certificateName": "wildcard-example-com",
+  "expirationDate": "2026-07-30T00:00:00+00:00",
+  "dnsNames": ["*.example.com"],
+  "acmeEndpoint": "acme-v02.api.letsencrypt.org",
+  "keyVaultName": "my-vault.vault.azure.net",
+  "functionAppName": "func-acmebot"
+}
+```
+
+A failed operation sends:
+
+```json
+{
+  "certificateName": "wildcard-example-com",
+  "dnsNames": ["*.example.com"],
+  "keyVaultName": "my-vault.vault.azure.net",
+  "functionAppName": "func-acmebot"
+}
+```
+
+The payload has no status field or error details. Only completed operations include `acmeEndpoint` and `expirationDate`, so use the presence of `acmeEndpoint` to tell them apart. `acmeEndpoint` and `keyVaultName` contain host names. For the cause of a failure, check the operation status or Application Insights.
+
+### Delivery failures
 
 Webhook failures are logged as warnings and never roll back certificate issuance.
 
