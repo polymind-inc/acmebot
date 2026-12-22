@@ -75,9 +75,17 @@ function Test-DeploymentTemplates {
         'network' -notin $networkResources.subnet.dependsOn) {
         throw 'Create the network before the subnet and preserve both on redeployment.'
     }
-    if ('createNetwork' -notin $resources.integrationSubnet.dependsOn -or
-        'integrationSubnet' -notin $resources.configureSubnet.dependsOn -or
-        'configureSubnet' -notin $resources.storageAccount.dependsOn -or
+    $subnetType = 'Microsoft.Network/virtualNetworks/subnets'
+    $subnetModules = $resources.PSObject.Properties | Where-Object {
+        $_.Value.type -eq 'Microsoft.Resources/deployments' -and
+        $subnetType -in $_.Value.properties.template.resources.PSObject.Properties.Value.type
+    }
+    if ($resources.createNetwork.condition -ne "[and(variables('integrateSubnet'), not(empty(parameters('newSubnetAddressPrefix'))))]" -or
+        $subnetType -in $resources.PSObject.Properties.Value.type -or
+        @($subnetModules).Count -ne 1 -or $subnetModules.Name -ne 'createNetwork') {
+        throw 'Only configure a subnet when creating it.'
+    }
+    if ('createNetwork' -notin $resources.storageAccount.dependsOn -or
         'storageAccount' -notin $resources.functionApp.dependsOn) {
         throw 'Configure the integration subnet before creating storage and the Function App.'
     }

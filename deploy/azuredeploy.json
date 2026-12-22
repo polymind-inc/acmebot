@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "10709915414212125785"
+      "templateHash": "2436997879224293007"
     }
   },
   "definitions": {
@@ -148,7 +148,7 @@
       "type": "string",
       "defaultValue": "",
       "metadata": {
-        "description": "Full resource ID of the new or existing integration subnet. Setting this restricts storage access to that subnet. Leave empty to disable virtual network integration."
+        "description": "Full resource ID of the integration subnet. Storage access is restricted to this subnet. Existing subnets must already have the Microsoft.App/environments delegation and a Storage service endpoint. Leave empty to disable integration."
       }
     },
     "newVirtualNetworkAddressPrefixes": {
@@ -322,18 +322,6 @@
       "resourceGroup": "[variables('userAssignedIdentityIdParts')[4]]",
       "name": "[variables('userAssignedIdentityIdParts')[8]]"
     },
-    "integrationSubnet": {
-      "condition": "[variables('integrateSubnet')]",
-      "existing": true,
-      "type": "Microsoft.Network/virtualNetworks/subnets",
-      "apiVersion": "2025-05-01",
-      "subscriptionId": "[variables('subnetIdParts')[2]]",
-      "resourceGroup": "[variables('subnetIdParts')[4]]",
-      "name": "[format('{0}/{1}', variables('subnetIdParts')[8], variables('subnetIdParts')[10])]",
-      "dependsOn": [
-        "createNetwork"
-      ]
-    },
     "storageAccount": {
       "type": "Microsoft.Storage/storageAccounts",
       "apiVersion": "2025-06-01",
@@ -351,7 +339,7 @@
         "networkAcls": "[if(variables('integrateSubnet'), variables('restrictedStorageAcls'), null())]"
       },
       "dependsOn": [
-        "configureSubnet"
+        "createNetwork"
       ]
     },
     "workspace": {
@@ -591,99 +579,6 @@
           }
         }
       }
-    },
-    "configureSubnet": {
-      "condition": "[variables('integrateSubnet')]",
-      "type": "Microsoft.Resources/deployments",
-      "apiVersion": "2025-04-01",
-      "name": "[format('configureSubnet-{0}', uniqueString('configureSubnet', deployment().name))]",
-      "subscriptionId": "[variables('subnetIdParts')[2]]",
-      "resourceGroup": "[variables('subnetIdParts')[4]]",
-      "properties": {
-        "expressionEvaluationOptions": {
-          "scope": "inner"
-        },
-        "mode": "Incremental",
-        "parameters": {
-          "virtualNetworkName": {
-            "value": "[variables('subnetIdParts')[8]]"
-          },
-          "subnetName": {
-            "value": "[variables('subnetIdParts')[10]]"
-          },
-          "subnetProperties": "[if(variables('integrateSubnet'), createObject('value', reference('integrationSubnet')), createObject('value', createObject()))]",
-          "expectedPrefix": {
-            "value": "[parameters('newSubnetAddressPrefix')]"
-          }
-        },
-        "template": {
-          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-          "contentVersion": "1.0.0.0",
-          "metadata": {
-            "_generator": {
-              "name": "bicep",
-              "version": "0.48.1.52935",
-              "templateHash": "4579923927017273934"
-            }
-          },
-          "parameters": {
-            "virtualNetworkName": {
-              "type": "string"
-            },
-            "subnetName": {
-              "type": "string"
-            },
-            "subnetProperties": {
-              "type": "object"
-            },
-            "expectedPrefix": {
-              "type": "string",
-              "defaultValue": ""
-            }
-          },
-          "variables": {
-            "flexService": "Microsoft.App/environments",
-            "endpoints": "[coalesce(tryGet(parameters('subnetProperties'), 'serviceEndpoints'), createArray())]",
-            "services": "[map(variables('endpoints'), lambda('endpoint', toLower(lambdaVariables('endpoint').service)))]",
-            "hasStorageEndpoint": "[or(contains(variables('services'), 'microsoft.storage'), contains(variables('services'), 'microsoft.storage.global'))]",
-            "delegations": "[coalesce(tryGet(parameters('subnetProperties'), 'delegations'), createArray())]",
-            "conflicts": "[filter(variables('delegations'), lambda('delegation', not(equals(toLower(lambdaVariables('delegation').properties.serviceName), toLower(variables('flexService'))))))]",
-            "matchesPrefix": "[or(or(empty(parameters('expectedPrefix')), equals(tryGet(parameters('subnetProperties'), 'addressPrefix'), parameters('expectedPrefix'))), contains(coalesce(tryGet(parameters('subnetProperties'), 'addressPrefixes'), createArray()), parameters('expectedPrefix')))]",
-            "updateSubnet": "[if(not(variables('matchesPrefix')), fail('A subnet with this name already exists with a different address prefix.'), if(not(empty(variables('conflicts'))), fail('Select an undelegated subnet or one delegated to Microsoft.App/environments'), or(empty(variables('delegations')), not(variables('hasStorageEndpoint')))))]",
-            "writableDelegations": "[if(empty(variables('delegations')), createArray(createObject('name', 'flexConsumption', 'properties', createObject('serviceName', variables('flexService')))), map(variables('delegations'), lambda('delegation', createObject('name', lambdaVariables('delegation').name, 'properties', createObject('serviceName', lambdaVariables('delegation').properties.serviceName)))))]",
-            "writableEndpoints": "[map(variables('endpoints'), lambda('endpoint', createObject('service', lambdaVariables('endpoint').service, 'locations', tryGet(lambdaVariables('endpoint'), 'locations'), 'networkIdentifier', tryGet(lambdaVariables('endpoint'), 'networkIdentifier'))))]"
-          },
-          "resources": [
-            {
-              "condition": "[variables('updateSubnet')]",
-              "type": "Microsoft.Network/virtualNetworks/subnets",
-              "apiVersion": "2025-05-01",
-              "name": "[format('{0}/{1}', parameters('virtualNetworkName'), parameters('subnetName'))]",
-              "properties": {
-                "addressPrefix": "[tryGet(parameters('subnetProperties'), 'addressPrefix')]",
-                "addressPrefixes": "[tryGet(parameters('subnetProperties'), 'addressPrefixes')]",
-                "applicationGatewayIPConfigurations": "[tryGet(parameters('subnetProperties'), 'applicationGatewayIPConfigurations')]",
-                "defaultOutboundAccess": "[tryGet(parameters('subnetProperties'), 'defaultOutboundAccess')]",
-                "delegations": "[variables('writableDelegations')]",
-                "ipAllocations": "[tryGet(parameters('subnetProperties'), 'ipAllocations')]",
-                "ipamPoolPrefixAllocations": "[tryGet(parameters('subnetProperties'), 'ipamPoolPrefixAllocations')]",
-                "natGateway": "[tryGet(parameters('subnetProperties'), 'natGateway')]",
-                "networkSecurityGroup": "[tryGet(parameters('subnetProperties'), 'networkSecurityGroup')]",
-                "privateEndpointNetworkPolicies": "[tryGet(parameters('subnetProperties'), 'privateEndpointNetworkPolicies')]",
-                "privateLinkServiceNetworkPolicies": "[tryGet(parameters('subnetProperties'), 'privateLinkServiceNetworkPolicies')]",
-                "routeTable": "[tryGet(parameters('subnetProperties'), 'routeTable')]",
-                "serviceEndpointPolicies": "[tryGet(parameters('subnetProperties'), 'serviceEndpointPolicies')]",
-                "serviceEndpoints": "[if(variables('hasStorageEndpoint'), variables('writableEndpoints'), concat(variables('writableEndpoints'), createArray(createObject('service', 'Microsoft.Storage'))))]",
-                "serviceGateway": "[tryGet(parameters('subnetProperties'), 'serviceGateway')]",
-                "sharingScope": "[tryGet(parameters('subnetProperties'), 'sharingScope')]"
-              }
-            }
-          ]
-        }
-      },
-      "dependsOn": [
-        "integrationSubnet"
-      ]
     },
     "newKeyVaultRoleAssignment": {
       "condition": "[variables('createKeyVault')]",

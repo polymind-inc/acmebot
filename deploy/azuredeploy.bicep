@@ -24,7 +24,7 @@ param keyVault keyVaultSettingsType = {
   createNew: true
 }
 
-@description('Full resource ID of the new or existing integration subnet. Setting this restricts storage access to that subnet. Leave empty to disable virtual network integration.')
+@description('Full resource ID of the integration subnet. Storage access is restricted to this subnet. Existing subnets must already have the Microsoft.App/environments delegation and a Storage service endpoint. Leave empty to disable integration.')
 param virtualNetworkSubnetId string = ''
 
 @description('Address space for a new virtual network. Leave empty to use an existing network.')
@@ -380,26 +380,6 @@ module createNetwork 'modules/create_network.bicep' = if (integrateSubnet && !em
   }
 }
 
-resource integrationSubnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' existing = if (integrateSubnet) {
-  // Wait for creation before ARM reads the live subnet settings.
-  dependsOn: [
-    createNetwork
-  ]
-  scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
-  name: '${subnetIdParts[8]}/${subnetIdParts[10]}'
-}
-
-// Evaluate the existing subnet before the nested deployment decides whether to update it.
-module configureSubnet 'modules/integration_subnet.bicep' = if (integrateSubnet) {
-  scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
-  params: {
-    virtualNetworkName: subnetIdParts[8]
-    subnetName: subnetIdParts[10]
-    subnetProperties: integrateSubnet ? integrationSubnet!.properties : {}
-    expectedPrefix: newSubnetAddressPrefix
-  }
-}
-
 var restrictedStorageAcls = {
   defaultAction: 'Deny'
   bypass: 'None'
@@ -417,7 +397,7 @@ var restrictedStorageAcls = {
 resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
   name: storageAccountName
   dependsOn: [
-    configureSubnet
+    createNetwork
   ]
   location: location
   kind: 'StorageV2'
