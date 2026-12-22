@@ -9,7 +9,7 @@ Acmebot v5 is generally available and is the current release for new deployments
 ## Deploy to Azure
 
 <div class="deploy-buttons">
-  <a href="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2FuiFormDefinition.json">Azure Public</a>
+  <a href="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2FuiFormDefinition.json">Deploy to Azure</a>
 </div>
 
 ## Template Inputs
@@ -22,7 +22,7 @@ The Basics step selects the subscription, resource group, region, and resource n
 
 The ACME step configures the directory endpoint, the contact email for the ACME account, and optional external account binding credentials.
 
-Use the same endpoint consistently for renewals. Acmebot renews only certificates that it issued for the currently configured endpoint.
+Keep the same endpoint after you issue certificates. Scheduled renewal covers only certificates issued through the currently configured endpoint. If you change the endpoint, renew existing certificates manually to move them to the new one.
 
 ### DNS Provider
 
@@ -100,7 +100,7 @@ For example, include this entry in the `parameters` object of an ARM parameters 
 }
 ```
 
-Existing template callers that pass an array directly must wrap that array in `{ "settings": [...] }`. In an ARM parameters file, the `value` changes from `[...]` to `{ "settings": [...] }`. Callers that omit the parameter do not need to change. The portal deployment form explicitly supplies `{ "settings": [] }` for this parameter.
+Earlier template versions accepted an array directly. If your deployment still passes one, wrap it as `{ "settings": [...] }`. The portal deployment form does not use this parameter.
 
 Azure Resource Manager treats the entire object as sensitive and does not retain its values in deployment parameter history. If a parent template forwards secret values, its input parameters must also be secure. Keep secrets out of committed parameter files and command-line arguments, and prefer App Service Key Vault references for secret app settings. See [Deployment Parameters](../reference/security#deployment-parameters) for security boundaries and handling values passed through earlier template versions.
 

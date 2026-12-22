@@ -31,7 +31,7 @@ If a verified CA requires external account binding, the deployment form fixes th
 
 ## 2. Deploy Acmebot
 
-Open [Deployment](./deployment) and start the Azure Public deployment template. During deployment:
+Open [Deployment](./deployment) and select **Deploy to Azure**. During deployment:
 
 1. Select the subscription, resource group, and region.
 2. Choose a resource naming mode.
@@ -80,7 +80,7 @@ If you selected **None (prevalidated authorization)**, follow [Using Prevalidate
 
 In the dashboard:
 
-1. Open the certificate creation dialog.
+1. Select **Issue Certificate**.
 2. Select the DNS provider and zone.
 3. Enter the record name. Leave it empty for the zone apex, or use `*` for a wildcard certificate.
 4. Review the full DNS name that will be requested.
@@ -108,7 +108,7 @@ A staging CA certificate is useful for testing issuance but is not publicly trus
 
 ## 8. Let Renewals Run
 
-Acmebot automatically schedules renewal for enabled managed certificates. It uses the CA’s suggested window when available and otherwise renews with 30% of the lifetime remaining by default. See [Scheduled renewal](./operations#scheduled-renewal) to adjust the fallback threshold.
+Acmebot automatically schedules renewal for enabled managed certificates. It uses the CA's suggested window when available and otherwise renews with 30% of the lifetime remaining by default. See [Scheduled renewal](./operations#scheduled-renewal) to adjust the fallback threshold.
 
 Repeat the public endpoint check after renewal, allowing for the consuming service's synchronization delay. See [Operations](./operations) for monitoring and troubleshooting guidance.
 

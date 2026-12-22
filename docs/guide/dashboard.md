@@ -22,13 +22,13 @@ Change settings through the Function App configuration. The panel shows the sett
 
 ## ACME Account Information
 
-Select **Account** in the header to view the directory URL and CAA identities with copy buttons. The panel also shows DNS-PERSIST-01 issuer domain names, account hash prefix, and whether valid pre-provisioning metadata is available. CAA identities are separate from persistent-validation issuer names. Missing or malformed pre-provisioning inputs show **Not available**; an older API that omits the discovery object shows **Unknown**.
+Select **Account** in the header to view the directory URL and CAA identities with copy buttons. The panel also shows the CA's DNS-PERSIST-01 issuer domain names, account hash prefix, and whether valid pre-provisioning metadata is available. CAA identities are separate from persistent-validation issuer names. Missing or malformed pre-provisioning metadata shows **Not available**.
 
 ::: info
 The first successful load registers an ACME account if one does not exist yet. Configure the contact email and any required external account binding credentials before opening the panel. It does not create a certificate order or modify DNS records.
 :::
 
-These values describe the configured CA and its advertised metadata. The account URL is managed internally and is not displayed. Acmebot does not generate `_validation-persist` TXT values or support issuance through DNS-PERSIST-01 yet. See the [DNS-PERSIST-01 operating model](/guide/dns-persist-01).
+These values describe the configured CA and its advertised metadata. Acmebot does not support issuance through DNS-PERSIST-01 yet. See [DNS-PERSIST-01](/guide/dns-persist-01).
 
 ## Certificate List
 
@@ -49,29 +49,37 @@ Only enabled certificates with Acmebot metadata for the current endpoint are sel
 
 The dashboard lists zones from all configured DNS providers. If a provider fails to list its zones, none of its zones appear, while zones from other providers remain available. Check Application Insights if expected zones are missing.
 
-Load the zone list before issuing your first certificate. This confirms that DNS credentials, managed identity permissions, and network access are configured correctly.
+Before issuing your first certificate, select **Issue Certificate** and open the DNS zone list. Seeing the expected zones confirms that DNS credentials, managed identity permissions, and network access are configured correctly.
 
 ## Issue a Certificate
 
-1. Select a DNS provider and zone.
-2. Enter the record name under that zone.
-3. Review the resulting DNS name.
-4. Choose key options.
-5. Set advanced options if required.
-6. Submit the request and wait for the operation overlay to complete.
+Select **Issue Certificate** to open the form, then:
 
-Leave the record name empty for the zone apex, or use `*` as the leftmost label for a wildcard certificate when issuing with **TXT record** in an ordinary DNS zone.
+1. Choose a [validation method](#validation-methods). Use **TXT record** unless you delegate validation with CNAME records.
+2. Select the DNS zone.
+3. Add each DNS name to include in the certificate.
+4. To change the certificate name, key, ACME profile, or tags, turn on **Advanced options**.
+5. Select **Issue Certificate** and wait for the operation to complete.
+
+With **TXT record**, enter the record name under the selected zone. Leave it empty for the zone apex, or use `*` as the leftmost label for a wildcard certificate.
 
 For [NS-delegated Azure DNS challenge zones](./dns-providers#ns-delegated-azure-dns-challenge-zones), select **TXT record** and the challenge zone. If the DNS name list is empty, the dashboard prefills the corresponding domain and wildcard as removable DNS names.
 
-## Key Options
+## Validation Methods
 
-| Key type | Supported values |
+| Method | Use it when |
 | --- | --- |
-| RSA | `2048`, `3072`, `4096` |
-| EC | `P-256`, `P-384`, `P-521`, `P-256K` |
+| **TXT record** | A configured DNS provider manages the zone that contains the certificate's DNS names. |
+| **CNAME alias** | A configured DNS provider manages a separate zone that you use only for DNS-01 challenges. |
 
-The default is RSA 2048. Use EC only when the downstream service supports the selected curve.
+To use **CNAME alias**:
+
+1. Select the zone Acmebot can update.
+2. Enter the full DNS names for the certificate. The dashboard generates a unique alias in the selected zone.
+3. Create the displayed CNAME records with the DNS provider that hosts each certificate domain.
+4. Submit the request after the CNAME records are published.
+
+To choose the alias name yourself, issue the certificate with the CLI `--dns-alias` option or the API `dnsAlias` field.
 
 ## Advanced Options
 
@@ -81,13 +89,14 @@ Certificate names can contain letters, numbers, and hyphens. If omitted in the d
 
 To switch a certificate that Acmebot does not manage, such as one imported from another certificate authority, issue a certificate with the same name. The dashboard asks for confirmation before replacing it; the ACME certificate is added as a new version of the existing Key Vault certificate.
 
-### Delegated DNS-01
+### Key Type
 
-Use the **CNAME alias** validation method when the DNS provider selected in Acmebot manages a separate alias zone for the certificate's DNS-01 challenges. Enter full DNS names for the certificate, select the DNS alias zone that Acmebot can update, and create the displayed CNAME records in the authoritative DNS provider before submitting.
+| Key type | Supported values |
+| --- | --- |
+| RSA | `2048`, `3072`, `4096` |
+| EC | `P-256`, `P-384`, `P-521`, `P-256K` |
 
-### DNS Alias
-
-Set DNS Alias when the ACME challenge should be created under another domain. Acmebot then writes TXT records at `_acme-challenge.<dnsAlias>` with the selected DNS provider. The alias value must not include the `_acme-challenge` prefix. In delegated DNS-01 mode, the dashboard generates a unique alias record in the selected alias zone and shows the CNAME records to create in the certificate domain's DNS provider.
+The default is RSA 2048. Use EC only when the consuming service supports the selected curve. Turn on **Reuse key on renewal** to keep the same private key when the certificate is renewed.
 
 ### ACME Profile
 

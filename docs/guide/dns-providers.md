@@ -4,7 +4,7 @@ description: "Configure ACME DNS-01 validation for Acmebot with Azure DNS, Cloud
 
 # DNS Providers
 
-Acmebot uses ACME DNS-01 validation. Every certificate operation creates one or more `_acme-challenge` TXT records, waits for propagation, asks the ACME server to validate them, and then deletes the records.
+Acmebot uses ACME DNS-01 validation. When the CA requires validation, Acmebot creates one or more `_acme-challenge` TXT records, waits for propagation, asks the ACME server to validate them, and then deletes the records.
 
 For DNS-01 validation, configure at least one DNS provider under the `Acmebot` configuration section. No provider is needed if every certificate uses [prevalidated authorization](../reference/api#using-prevalidated-authorization).
 
@@ -49,7 +49,7 @@ Reference: [Use Key Vault references in App Service and Azure Functions](https:/
 | [TransIP DNS](#transip-dns) | `Acmebot__TransIp` | `CustomerName`, `PrivateKeyName` | 360 seconds |
 | [UnitedDomains](#uniteddomains) | `Acmebot__UnitedDomains` | `ApiKey` | 60 seconds |
 
-Propagation delay is the initial wait before Acmebot begins querying DNS for the expected TXT record. After that wait, Acmebot retries DNS checks until the record becomes visible.
+Propagation delay is the initial wait before Acmebot begins querying DNS for the expected TXT record. After that wait, Acmebot checks up to 12 times with [increasing delays](./troubleshooting#operation-remains-pending) and fails the operation if the record is still not visible.
 
 ## Akamai Edge DNS
 
@@ -88,7 +88,7 @@ You can issue a certificate without managing its parent DNS zone when its `_acme
 - The DNS administrator delegates `_acme-challenge.example.org` to the Azure DNS zone's authoritative name servers.
 - The Azure DNS zone is named `_acme-challenge.example.org`; its ACME TXT challenge lives at the zone apex (`@`).
 
-Issue the certificate through the dashboard, CLI or HTTP API using the existing DNS-01 validation method. Do not set a DNS alias for NS delegation.
+Issue the certificate through the dashboard, CLI, or HTTP API. Do not set a DNS alias for NS delegation.
 
 **CLI issuance:** Pass the full DNS identifiers and select `Azure DNS` as the provider:
 
@@ -98,14 +98,20 @@ acmebot certificate issue --name wildcard-example-org \
   --dns-provider "Azure DNS"
 ```
 
-The API accepts the same request through its existing issuance endpoint: specify `dnsNames`, `certificateName`, and `dnsProviderName: "Azure DNS"` without `dnsAlias`. Acmebot selects the most-specific zone for each actual `_acme-challenge` record, validates the target zone's name servers when available, and writes TXT records at the Azure DNS apex (`@`). No new validation mode or CLI argument is required.
+**API issuance:** Send `dnsNames`, `certificateName`, and `dnsProviderName: "Azure DNS"` to `POST /api/certificates`, without `dnsAlias`.
 
-**Dashboard issuance:** In the Issue Certificate form, choose **TXT record** and select the Azure DNS zone named `_acme-challenge.<domain>`. When the DNS name list is empty, the dashboard automatically adds the corresponding parent domain and wildcard to the existing DNS name list. Remove either name if it is not needed and issue the certificate normally. Existing DNS names are preserved when changing zones. No DNS alias or separate validation mode is needed.
+Acmebot selects the most specific zone for each `_acme-challenge` record, checks the zone's name servers when available, and writes TXT records at the Azure DNS apex (`@`).
 
-For Azure DNS, Acmebot reads delegated-zone apex (`@`) TXT records through the Azure DNS management API. Existing TXT values, TTL, and metadata are preserved while ACME challenge values are added using ETag-protected conditional updates (`If-Match`). New record sets are created using `If-None-Match: *` to prevent overwriting concurrent changes. During cleanup, Acmebot removes only its own challenge values and deletes an empty record set only if Acmebot originally created it. Concurrent modifications trigger a fresh read and bounded retry. Manual and automatic renewals use the same protected DNS-01 handling.
+**Dashboard issuance:** In the Issue Certificate form, choose **TXT record** and select the Azure DNS zone named `_acme-challenge.<domain>`. When the DNS name list is empty, the dashboard adds the corresponding parent domain and wildcard. Remove either name if you do not need it. Names already in the list are kept when you change zones.
+
+Acmebot preserves other TXT values at the delegated zone's apex:
+
+- It adds its challenge values to the existing record set and keeps the existing values, TTL, and metadata.
+- It uses conditional updates, and reads the record set again and retries if something else changed it.
+- During cleanup, it removes only its own challenge values. It deletes an empty record set only if Acmebot created it.
 
 ::: warning
-Other certificate clients sharing the same apex must also preserve existing TXT values; Acmebot cannot prevent an independent client from overwriting the record set. Failed operations may leave challenge values requiring investigation.
+Other certificate clients that use the same apex must also preserve existing TXT values. Acmebot cannot prevent another client from overwriting the record set. A failed operation can leave challenge values that you need to remove manually.
 :::
 
 A delegated `_acme-challenge.example.org` zone covers the certificate identifiers `example.org` and `*.example.org`. Other identifiers require their own corresponding challenge-zone delegation.
@@ -150,7 +156,7 @@ Acmebot__CustomDns__ApiKeyHeaderName=X-Api-Key
 Acmebot__CustomDns__PropagationSeconds=180
 ```
 
-The endpoint must implement this contract:
+Acmebot sends `ApiKey` in the header named by `ApiKeyHeaderName` with every request. The endpoint must implement this contract:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -158,7 +164,7 @@ The endpoint must implement this contract:
 | `PUT` | `/zones/{zoneId}/records/{recordName}` | Create or replace a TXT record. |
 | `DELETE` | `/zones/{zoneId}/records/{recordName}` | Delete the TXT record. |
 
-`GET /zones` returns an array:
+`GET /zones` returns an array. Acmebot uses `id` as `{zoneId}` in record requests. `nameServers` is optional; when present, Acmebot checks that the zone is delegated to those name servers.
 
 ```json
 [
@@ -170,15 +176,21 @@ The endpoint must implement this contract:
 ]
 ```
 
-`PUT` receives:
+`{recordName}` is the fully qualified record name without a trailing dot, such as `_acme-challenge.www.example.com`. `PUT` receives:
 
 ```json
 {
   "type": "TXT",
   "ttl": 60,
-  "values": ["challenge-value"]
+  "values": ["challenge-value-1", "challenge-value-2"]
 }
 ```
+
+Implement record requests as follows:
+
+- Publish every item in `values` as a separate TXT value under the same name. A certificate for both `example.com` and `*.example.com` needs two values.
+- Return a `2xx` status only after the change is accepted. Acmebot ignores the response body, does not follow redirects, and treats any other status as a failure.
+- Accept `DELETE` for a record that does not exist. Acmebot sends `DELETE` before each `PUT` to clear old values, and accepts either a `2xx` or `404` response.
 
 ## DNS Made Easy
 

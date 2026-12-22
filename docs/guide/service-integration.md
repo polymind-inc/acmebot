@@ -16,7 +16,7 @@ Treat issuance and rollout as two connected workflows:
 
 - Keep the Key Vault certificate name stable so downstream references survive each renewal.
 - Prefer `Latest` or versionless Key Vault references where the service supports automatic rotation.
-- Grant the consuming service read access to the certificate or secret in Key Vault.
+- Grant the consuming service read access to Key Vault. See [Key Vault Permissions](#key-vault-permissions).
 - Confirm the certificate subject or SANs match the service's custom domain.
 - Monitor both Acmebot renewal and the downstream service's sync state.
 - Test with a staging endpoint or low-risk domain before moving production traffic.
@@ -29,25 +29,43 @@ Treat issuance and rollout as two connected workflows:
 | Azure Container Apps | Import the certificate from Key Vault into the Container Apps environment and bind it to the custom domain. | Container Apps applies newer versions automatically within 12 hours. ECDSA P-384 and P-521 certificates are not supported. |
 | Application Gateway v2 | Reference a Key Vault certificate or secret for HTTPS listeners. | With a versionless secret identifier, Application Gateway checks for newer versions every four hours. |
 | Azure Front Door Standard/Premium | Add the Key Vault certificate as a Front Door secret and select `Latest`. | Front Door deploys the newer version automatically within 72 hours. |
-| API Management | Configure custom domains with Key Vault-backed certificates. | API Management synchronizes newer versions automatically, which can take several hours or longer. Select **Sync certificates** in the portal to start it manually. |
+| API Management | Configure custom domains with Key Vault-backed certificates. | In tiers with an SLA, API Management detects newer versions automatically, which can take 1 to 2 days. Select **Sync certificates** in the portal to start it manually. |
 | Azure Web PubSub | Create a custom certificate from Key Vault, then bind it to the custom domain. | With the secret version left empty, Web PubSub applies newer versions automatically, typically within an hour. |
 | Azure Event Grid Namespaces | Assign custom domains to the namespace HTTP and MQTT hostnames with a Key Vault certificate and managed identity. | Use an unversioned Key Vault certificate URL and complete TXT ownership validation. |
 | Azure SignalR Service | Configure a custom domain with a certificate stored in Key Vault. | With the secret version left empty, SignalR Service applies newer versions automatically, usually within an hour. |
 | Virtual Machines | Use the Key Vault VM extension or your own provisioning workflow to install the certificate. | Your workflow controls rollout and reload timing. |
 
+## Key Vault Permissions
+
+Each service reads the certificate with its own identity. Permissions granted to Acmebot do not apply to it. For a vault that uses Azure RBAC, assign these roles on the certificate vault:
+
+| Azure service | Identity | Role |
+| --- | --- | --- |
+| App Service, Azure Functions, Web App for Containers | The **Microsoft Azure App Service** service principal, not the app's managed identity | `Key Vault Certificate User` |
+| Azure Container Apps | Managed identity of the Container Apps environment | `Key Vault Secrets User` |
+| Application Gateway v2 | User-assigned managed identity of the gateway | `Key Vault Secrets User` |
+| Azure Front Door Standard/Premium | Managed identity of the Front Door profile | `Key Vault Secrets User` |
+| API Management | Managed identity of the API Management instance | `Key Vault Secrets User` |
+| Azure Web PubSub | Managed identity of the Web PubSub resource | `Key Vault Secrets User` |
+| Azure Event Grid Namespaces | Managed identity of the namespace | `Key Vault Certificate User` |
+| Azure SignalR Service | Managed identity of the SignalR resource | `Key Vault Secrets User` |
+| Virtual Machines with the Key Vault VM extension | Managed identity of the virtual machine | `Key Vault Secrets User` |
+
+For a vault that uses access policies, or one with network restrictions, follow the service's own guide linked below.
+
 ## App Service
 
 Use App Service certificate import when the target is Azure App Service, Azure Functions, or Web App for Containers.
 
-1. Open the App Service resource.
-2. Go to **Certificates**.
+1. On the Key Vault, assign `Key Vault Certificate User` to the **Microsoft Azure App Service** service principal. In the Azure public cloud, its application ID is `abfa0a7c-a6b6-4736-8310-5855508787cd`.
+2. Open the App Service resource and go to **Certificates**.
 3. Add a bring-your-own certificate from Key Vault.
 4. Bind the imported certificate to the custom domain.
-5. Keep the Key Vault certificate and App Service resource provider permissions in place.
+5. Keep the role assignment in place. App Service needs it to pick up renewed versions.
 
 Reference: [Import a certificate from Key Vault - Azure App Service](https://learn.microsoft.com/azure/app-service/configure-ssl-certificate#import-a-certificate-from-key-vault)
 
-If Key Vault shows a renewed certificate but App Service still serves the old one, check the imported certificate status in App Service and confirm the App Service resource provider can still read the vault.
+If Key Vault shows a renewed certificate but App Service still serves the old one, check the imported certificate status in App Service and confirm that the App Service service principal can still read the vault.
 
 ## Azure Container Apps
 
@@ -65,7 +83,7 @@ Recommended checks:
 
 - Application Gateway uses the v2 SKU.
 - The certificate private key is exportable when the service requires it.
-- The Application Gateway identity can read the Key Vault certificate or secret.
+- The Application Gateway identity can read the Key Vault secret.
 - The Key Vault URI is versionless so newer versions are used automatically.
 
 Reference: [TLS termination with Key Vault certificates](https://learn.microsoft.com/azure/application-gateway/key-vault-certs)
@@ -92,7 +110,7 @@ API Management custom domains can use certificates stored in Key Vault. This pat
 Recommended checks:
 
 - API Management has a managed identity enabled.
-- The identity can read the Key Vault certificate.
+- The identity can read the Key Vault secret.
 - The custom domain is configured to use the Key Vault certificate.
 - Gateway endpoints are verified after renewal.
 
@@ -105,7 +123,7 @@ Azure Web PubSub supports custom domains on the Premium tier with certificates s
 Recommended checks:
 
 - The Web PubSub resource uses at least the Premium tier.
-- The Web PubSub managed identity can read the Key Vault certificate or secret.
+- The Web PubSub managed identity can read the Key Vault secret.
 - The custom certificate is not pinned to a Key Vault secret version when automatic rotation is desired.
 - The custom domain CNAME points to the default Web PubSub domain.
 - The Web PubSub health API succeeds without TLS errors after the binding is active.

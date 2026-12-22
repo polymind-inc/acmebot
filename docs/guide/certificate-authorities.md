@@ -13,8 +13,8 @@ Acmebot works with ACME v2 certificate authorities (CAs). Configure the ACME dir
 | Let's Encrypt | `https://acme-v02.api.letsencrypt.org/directory` | No EAB required. See the [Let's Encrypt documentation](https://letsencrypt.org/docs/) to get started. |
 | GlobalSign | `https://emea.acme.atlas.globalsign.com/directory` | Requires a GlobalSign account with ACME enabled. See the [GlobalSign ACME documentation](https://docs.globalsign.com/solutions/services/clm/acme) for account setup. |
 | Google Trust Services | `https://dv.acme-v02.api.pki.goog/directory` | EAB credentials are required. See the [Google Public CA documentation](https://cloud.google.com/certificate-manager/docs/public-ca-tutorial) for account setup. |
-| SSL.com ECC | `https://acme.ssl.com/sslcom-dv-ecc` | Use when issuing ECC certificates through SSL.com. EAB credentials are typically required. |
-| SSL.com RSA | `https://acme.ssl.com/sslcom-dv-rsa` | EAB credentials are typically required. See the [SSL.com ACME guide](https://www.ssl.com/guide/ssl-tls-certificate-issuance-and-revocation-with-acme/) for credential setup. |
+| SSL.com ECC | `https://acme.ssl.com/sslcom-dv-ecc` | Use when issuing ECC certificates through SSL.com. EAB credentials are required. |
+| SSL.com RSA | `https://acme.ssl.com/sslcom-dv-rsa` | Use when issuing RSA certificates through SSL.com. EAB credentials are required. See the [SSL.com ACME guide](https://www.ssl.com/guide/ssl-tls-certificate-issuance-and-revocation-with-acme/) for credential setup. |
 | ZeroSSL | `https://acme.zerossl.com/v2/DV90` | EAB credentials are required. See the [ZeroSSL ACME documentation](https://zerossl.com/documentation/acme) for credential setup. |
 
 You can also enter a custom ACME directory endpoint in the deployment form.
@@ -60,7 +60,7 @@ Common EAB scenarios:
 | Let's Encrypt | Not required for standard public ACME accounts. |
 | GlobalSign | Required for an ACME-enabled GlobalSign account. |
 | Google Trust Services | Required for ACME account registration. |
-| SSL.com | Typically required. |
+| SSL.com | Required for ACME account registration. |
 | ZeroSSL | Required for ACME account registration. |
 
 ## Preferred Chain
@@ -105,7 +105,7 @@ To move to production:
 2. Restart the Function App.
 3. Issue a new certificate.
 
-Acmebot tags each certificate with the endpoint that issued it and renews only certificates for the currently configured endpoint, so staging and production certificates stay separate.
+Acmebot tags each certificate with the endpoint that issued it. Scheduled renewal covers only certificates issued through the currently configured endpoint, so staging certificates are not renewed automatically after the change. Manual renewal is still available for them and issues the new version from the current endpoint.
 
 ## Renewal Behavior
 

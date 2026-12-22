@@ -12,7 +12,7 @@ For replay compatibility, account locking, and other implementation details, see
 
 | Component | Responsibility |
 | --- | --- |
-| Dashboard | Browser UI for certificate operations. |
+| Dashboard | Web interface for certificate operations. |
 | HTTP API | Authenticated endpoints for certificate and DNS operations. |
 | Durable Functions | Long-running issuance and renewal orchestration. Revocation completes within its HTTP request. |
 | DNS providers | Create and delete DNS-01 TXT records. |

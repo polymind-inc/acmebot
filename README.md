@@ -37,26 +37,26 @@ Acmebot is designed for teams that need to:
 - Dedicated dashboard for certificate management
 - ARI-aware renewal scheduling for each managed certificate, with CA-provided renewal windows, `Retry-After` timing, and an expiry-based fallback
 - Independent renewal state and next-check timing per certificate, built for long-running certificate fleets
-- Support for ACME v2 compliant Certification Authorities
+- Support for ACME v2 compliant certificate authorities
   - [Let's Encrypt](https://letsencrypt.org/)
-  - [GlobalSign](https://www.globalsign.com/) (Requires EAB Credentials)
-  - [Google Trust Services](https://pki.goog/) (Requires EAB Credentials)
-  - [SSL.com](https://www.ssl.com/guide/ssl-tls-certificate-issuance-and-revocation-with-acme/) (Requires EAB Credentials)
-  - [ZeroSSL](https://zerossl.com/features/acme/) (Requires EAB Credentials)
+  - [GlobalSign](https://www.globalsign.com/) (requires EAB credentials)
+  - [Google Trust Services](https://pki.goog/) (requires EAB credentials)
+  - [SSL.com](https://www.ssl.com/guide/ssl-tls-certificate-issuance-and-revocation-with-acme/) (requires EAB credentials)
+  - [ZeroSSL](https://zerossl.com/features/acme/) (requires EAB credentials)
 - Certificates can be used with many Azure services
   - App Service (Web Apps / Functions / Containers)
-  - Container Apps (Include custom DNS suffix)
+  - Container Apps (including custom DNS suffix)
   - Front Door (Standard / Premium)
   - Application Gateway v2
   - API Management
   - Web PubSub (Premium)
   - Event Grid Namespaces
   - SignalR Service (Premium)
-  - Virtual Machine
+  - Virtual Machines
 
 ## Deployment
 
-Acmebot **v5 is generally available**. Open the deployment guide to deploy the latest release from the Azure portal. The template provisions the required Function App ([Flex Consumption](https://learn.microsoft.com/en-us/azure/azure-functions/flex-consumption-plan)), Storage, Application Insights, Log Analytics, and optionally a new Key Vault.
+Acmebot **v5 is generally available**. Open the deployment guide to deploy the latest release from the Azure portal. The template provisions the required Function App ([Flex Consumption](https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan)), Storage, Application Insights, Log Analytics, and optionally a new Key Vault.
 
 The v5 deployment template supports the Azure public cloud only because Flex Consumption is not available in Azure China or Azure Government.
 
