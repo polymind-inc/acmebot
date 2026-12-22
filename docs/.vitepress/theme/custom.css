@@ -91,8 +91,18 @@
     width: 100%;
   }
 
+  .settings-reference .vp-doc table {
+    position: relative;
+  }
+
+  /* Hide the header visually only, so screen readers can still announce column names. */
   .settings-reference .vp-doc thead {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .settings-reference .vp-doc tr {
