@@ -95,7 +95,9 @@ For Let's Encrypt, use the [staging environment](https://letsencrypt.org/docs/st
 Acmebot__Endpoint=https://acme-staging-v02.api.letsencrypt.org/directory
 ```
 
+::: info
 Staging certificates are not publicly trusted. For other CAs, check whether they provide a test endpoint.
+:::
 
 To move to production:
 

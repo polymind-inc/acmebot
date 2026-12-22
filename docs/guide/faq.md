@@ -8,7 +8,11 @@ description: "Frequently asked questions about Acmebot: ARI-aware automatic rene
 
 Acmebot checks daily for eligible certificates. Each certificate follows its own renewal schedule based on ACME Renewal Information (ARI) or the configured lifetime threshold. See [Scheduled renewal](./operations#scheduled-renewal) for the default threshold and how to change it.
 
-Timer schedules run in UTC. Do not set `WEBSITE_TIME_ZONE` or `TZ` on the default Flex Consumption deployment: they are [not supported on that plan](https://learn.microsoft.com/azure/azure-functions/functions-app-settings#website_time_zone) and can cause SSL and metrics problems.
+Timer schedules run in UTC.
+
+::: warning
+Do not set `WEBSITE_TIME_ZONE` or `TZ` on the default Flex Consumption deployment: they are [not supported on that plan](https://learn.microsoft.com/azure/azure-functions/functions-app-settings#website_time_zone) and can cause SSL and metrics problems.
+:::
 
 ## What makes Acmebot's ARI support useful for many certificates?
 

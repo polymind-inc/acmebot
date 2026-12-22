@@ -1,6 +1,6 @@
 :root {
-  --vp-c-brand-1: #0078d4;
-  --vp-c-brand-2: #106ebe;
+  --vp-c-brand-1: #0067b8;
+  --vp-c-brand-2: #005a9e;
   --vp-c-brand-3: #005a9e;
   --vp-c-brand-soft: rgba(0, 120, 212, 0.12);
   --vp-home-hero-name-color: #0078d4;
@@ -9,6 +9,24 @@
   --acmebot-success: #0f7b36;
   --acmebot-warning: #a44f00;
   --acmebot-border: var(--vp-c-divider);
+  --acmebot-button-bg: #0078d4;
+  --acmebot-button-bg-hover: #106ebe;
+  --vp-code-color: #005a9e;
+  --vp-code-link-color: #005a9e;
+}
+
+.dark {
+  --vp-c-brand-1: #6cb6ff;
+  --vp-c-brand-2: #8cc6ff;
+  --vp-c-brand-3: #0078d4;
+  --vp-c-brand-soft: rgba(76, 166, 255, 0.16);
+  --vp-code-color: #8cc6ff;
+  --vp-code-link-color: #8cc6ff;
+}
+
+.vp-doc img.screenshot {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
 }
 
 .landing-shell .VPDoc {
@@ -142,7 +160,7 @@
   min-height: 40px;
   border-radius: 8px;
   padding: 0 18px;
-  background: var(--vp-c-brand-1);
+  background: var(--acmebot-button-bg);
   color: #fff;
   font-weight: 700;
   text-decoration: none;
@@ -150,7 +168,7 @@
 
 .vp-doc .deploy-buttons a:hover,
 .vp-doc .deploy-buttons a:focus-visible {
-  background: var(--vp-c-brand-2);
+  background: var(--acmebot-button-bg-hover);
   color: #fff;
   text-decoration: none;
 }
@@ -209,5 +227,36 @@
 
   .deploy-buttons {
     flex-direction: column;
+  }
+}
+
+/* Show each setting as a stacked entry so its description is readable without scrolling sideways. */
+@media (max-width: 640px) {
+  .settings-reference .vp-doc table,
+  .settings-reference .vp-doc tbody,
+  .settings-reference .vp-doc tr,
+  .settings-reference .vp-doc td {
+    display: block;
+    width: 100%;
+  }
+
+  .settings-reference .vp-doc thead {
+    display: none;
+  }
+
+  .settings-reference .vp-doc tr {
+    padding: 12px 0;
+    background: transparent;
+  }
+
+  .settings-reference .vp-doc td {
+    border: 0;
+    padding: 2px 0;
+    overflow-wrap: anywhere;
+  }
+
+  .settings-reference .vp-doc td:nth-child(2):nth-last-child(2)::before {
+    content: "Default: ";
+    color: var(--vp-c-text-2);
   }
 }

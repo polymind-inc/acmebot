@@ -44,7 +44,9 @@ Other certificates keep their own schedules.
 
 ## Durable Functions History
 
+::: warning
 Before upgrading from v5.1.5 or earlier, allow in-progress issuance and renewal operations to finish. See [Updating an Existing Deployment](./deployment#updating-an-existing-deployment).
+:::
 
 The `PurgeInstanceHistory` timer runs monthly and deletes completed or failed Durable Functions history older than one month, so the storage account does not accumulate old orchestration history.
 

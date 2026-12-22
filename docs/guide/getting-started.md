@@ -68,7 +68,11 @@ The dashboard and HTTP API return `401` until App Service Authentication is enab
 
 See [Configure Microsoft Entra sign-in](https://learn.microsoft.com/azure/app-service/configure-authentication-provider-aad) for all options. To call the API from the CLI or other automation, also review the client application requirements in [CLI authentication](../reference/cli#authentication).
 
-After authentication is enabled, browse to the Function App URL and sign in. By default, every user who can sign in can issue, renew, and revoke certificates. To require app roles for issue, manual renewal, and revoke operations, see [Security](../reference/security).
+After authentication is enabled, browse to the Function App URL and sign in.
+
+::: warning
+By default, every user who can sign in can issue, renew, and revoke certificates. To require app roles for issue, manual renewal, and revoke operations, see [Security](../reference/security).
+:::
 
 ## 5. Issue Your First Certificate
 

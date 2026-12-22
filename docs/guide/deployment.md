@@ -118,7 +118,9 @@ Use the update template to redeploy the application package while preserving exi
 
 [Update an existing deployment](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fupdate%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fupdate%2FuiFormDefinition.json)
 
+::: warning
 Before upgrading from v5.1.5 or earlier to v5.1.6 or later, allow in-progress certificate issuance and renewal operations to finish. Operations started by the earlier version cannot resume after the update because the workflow data format changed. Certificates that are only waiting for their next renewal check are not affected.
+:::
 
 The update flow asks for the existing Function App and package version. It deploys the `acmebot.zip` asset from GitHub Releases and does not recreate Key Vault, Storage, or monitoring resources.
 

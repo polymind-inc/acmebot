@@ -79,6 +79,8 @@ export default defineConfig({
     hostname
   },
   head: [
+    ["link", { rel: "icon", href: "/favicon.ico", sizes: "32x32" }],
+    ["link", { rel: "icon", href: "/logo.svg", type: "image/svg+xml" }],
     ["meta", { name: "theme-color", content: "#0078d4" }],
     ["link", { rel: "preconnect", href: "https://fonts.googleapis.com" }],
     ["link", { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" }],
@@ -93,6 +95,7 @@ export default defineConfig({
     plugins: [pinDeploymentTemplates]
   },
   themeConfig: {
+    logo: "/logo.svg",
     nav: [
       { text: "Guide", link: "/guide/" },
       { text: "Reference", link: "/reference/configuration" },

@@ -1,5 +1,7 @@
 ---
 description: "Acmebot configuration reference: required and optional app settings for ACME endpoints, DNS providers, Key Vault, and renewal."
+outline: [2, 3]
+pageClass: settings-reference
 ---
 
 # Configuration
@@ -201,7 +203,9 @@ The deployment template also configures platform settings such as:
 | `DEPLOYMENT_STORAGE_CONNECTION_STRING` | Flex Consumption package deployment storage connection string. |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | Application Insights telemetry connection string. |
 
+::: warning
 Do not remove these settings from deployed Function Apps, except when replacing `AzureWebJobsStorage` with an identity-based connection as described below.
+:::
 
 ### Identity-Based Storage Connection
 

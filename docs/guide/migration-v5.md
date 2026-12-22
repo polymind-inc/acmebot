@@ -32,7 +32,11 @@ v5 does not store the package URL in `WEBSITE_RUN_FROM_PACKAGE`. The v5 GitHub R
 
 Unlike v4, the v5 ACME client requires the full directory URL in `Acmebot:Endpoint`. The migration template preserves this value, so update it explicitly as part of the steps below. For Let's Encrypt the correct value is `https://acme-v02.api.letsencrypt.org/directory`. For other CAs, use their full directory URL; the path is CA-specific.
 
-The migration preserves existing app settings, except that it removes `FUNCTIONS_INPROC_NET8_ENABLED`, which applies only to the .NET in-process worker. Do not remove `WEBSITE_CONTENTAZUREFILECONNECTIONSTRING` or `WEBSITE_CONTENTSHARE` during an in-place migration; when those settings exist, v5 continues to use the existing Azure Files content share for ACME account state.
+The migration preserves existing app settings, except that it removes `FUNCTIONS_INPROC_NET8_ENABLED`, which applies only to the .NET in-process worker.
+
+::: warning
+Do not remove `WEBSITE_CONTENTAZUREFILECONNECTIONSTRING` or `WEBSITE_CONTENTSHARE` during an in-place migration; when those settings exist, v5 continues to use the existing Azure Files content share for ACME account state.
+:::
 
 The migration template does not recreate the Function App, App Service plan, Storage account, Key Vault, Application Insights, or Log Analytics workspace. To move to the new v5 default architecture on Flex Consumption, deploy a new v5 environment instead of using the in-place migration.
 

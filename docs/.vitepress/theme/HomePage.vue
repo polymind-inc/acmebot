@@ -34,6 +34,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
             <span class="hero-stat-label">Azure service integrations</span>
           </div>
         </div>
+        <img class="hero-screenshot" src="/images/dashboard.webp" width="2560" height="1600" alt="Acmebot dashboard listing certificates with their expiry and automatic renewal status">
       </div>
     </section>
 
@@ -403,16 +404,26 @@ function scrollToSection(event: MouseEvent, selector: string) {
 .landing-page {
   --primary: #0078d4;
   --primary-dark: #005a9e;
+  --primary-text: #0067b8;
+  --button-bg: #0078d4;
+  --button-bg-hover: #005a9e;
   --primary-light: #deecf9;
   --primary-gradient: linear-gradient(135deg, #0078d4, #005a9e);
   --success: #107c10;
   --warning: #ff8c00;
   --neutral-bg: #f8f9fc;
+  --page-bg: #ffffff;
+  --hero-bg: #f0f6ff;
   --card-bg: #ffffff;
   --text-primary: #1b1b1f;
   --text-secondary: #5c5c6d;
   --text-muted: #686878;
   --border-color: #e1e5eb;
+  --eab-bg: #fff3e0;
+  --eab-text: #b84300;
+  --free-bg: #e8f5e9;
+  --free-text: #2e7d32;
+  --footer-bg: #1b1b1f;
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
   --radius: 8px;
@@ -422,12 +433,43 @@ function scrollToSection(event: MouseEvent, selector: string) {
   color: var(--text-primary);
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   line-height: 1.6;
-  background: #ffffff;
+  background: var(--page-bg);
   -webkit-font-smoothing: antialiased;
 }
 
+.dark .landing-page {
+  --primary: #4ca6ff;
+  --primary-dark: #8cc6ff;
+  --primary-text: #6cb6ff;
+  --primary-light: #16324c;
+  --success: #6ccb7f;
+  --neutral-bg: #161618;
+  --page-bg: #1b1b1f;
+  --hero-bg: #14263a;
+  --card-bg: #202127;
+  --text-primary: #ececf0;
+  --text-secondary: #b4b4be;
+  --text-muted: #a0a0ab;
+  --border-color: #3c3f44;
+  --eab-bg: #452d12;
+  --eab-text: #ffb870;
+  --free-bg: #173821;
+  --free-text: #7ddb91;
+  --footer-bg: #111113;
+}
+
+/* The gradient text needs lighter stops than the step badges, which carry white text. */
+.dark .hero-highlight {
+  background-image: linear-gradient(135deg, #4ca6ff, #8cc6ff);
+}
+
+/* The sponsor logo is drawn for a light background. */
+.dark .sponsor-card {
+  background: #ffffff;
+}
+
 .landing-page a {
-  color: var(--primary);
+  color: var(--primary-text);
   text-decoration: none;
 }
 
@@ -486,7 +528,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
 .hero {
   padding: 44px 0 24px;
   text-align: center;
-  background: linear-gradient(180deg, #f0f6ff 0%, #ffffff 100%);
+  background: linear-gradient(180deg, var(--hero-bg) 0%, var(--page-bg) 100%);
 }
 
 .hero-badge {
@@ -539,6 +581,17 @@ function scrollToSection(event: MouseEvent, selector: string) {
   justify-content: center;
 }
 
+.landing-page .hero-screenshot {
+  display: block;
+  width: 100%;
+  max-width: 960px;
+  height: auto;
+  margin: 48px auto 24px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
 .hero-stat {
   display: flex;
   flex-direction: column;
@@ -573,14 +626,14 @@ function scrollToSection(event: MouseEvent, selector: string) {
 }
 
 .btn-primary {
-  background: var(--primary);
+  background: var(--button-bg);
   color: #ffffff !important;
-  border-color: var(--primary);
+  border-color: var(--button-bg);
 }
 
 .btn-primary:hover {
-  background: var(--primary-dark);
-  border-color: var(--primary-dark);
+  background: var(--button-bg-hover);
+  border-color: var(--button-bg-hover);
   color: #ffffff !important;
 }
 
@@ -837,14 +890,14 @@ function scrollToSection(event: MouseEvent, selector: string) {
   font-size: 0.75rem;
   font-weight: 600;
   border-radius: 12px;
-  background: #fff3e0;
-  color: #e65100;
+  background: var(--eab-bg);
+  color: var(--eab-text);
   margin-bottom: 8px;
 }
 
 .ca-free {
-  background: #e8f5e9;
-  color: #2e7d32;
+  background: var(--free-bg);
+  color: var(--free-text);
 }
 
 .ca-card p {
@@ -887,7 +940,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 12px;
-  background: var(--primary);
+  background: var(--button-bg);
   color: #ffffff;
 }
 
@@ -1045,7 +1098,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
 }
 
 .footer {
-  background: var(--text-primary);
+  background: var(--footer-bg);
   color: #ffffff;
   padding: 64px 0 0;
 }

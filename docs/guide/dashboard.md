@@ -6,6 +6,8 @@ description: "Manage Acmebot certificates and ARI-aware renewal status from the 
 
 The dashboard is the primary interface for Acmebot. The Function App serves the dashboard, and the dashboard calls the same-origin `/api/*` endpoints.
 
+<img class="screenshot" src="/images/dashboard.webp" width="2560" height="1600" alt="Acmebot dashboard listing certificates with their expiry and automatic renewal status">
+
 ## Access
 
 The dashboard requires authenticated requests, so configure App Service Authentication on the Function App before using it. Once authentication is enabled, open the Function App URL in a browser. If the dashboard returns `401 Unauthorized`, check the authentication configuration first.
@@ -22,7 +24,9 @@ Change settings through the Function App configuration. The panel shows the sett
 
 Select **Account** in the header to view the directory URL and CAA identities with copy buttons. The panel also shows DNS-PERSIST-01 issuer domain names, account hash prefix, and whether valid pre-provisioning metadata is available. CAA identities are separate from persistent-validation issuer names. Missing or malformed pre-provisioning inputs show **Not available**; an older API that omits the discovery object shows **Unknown**.
 
+::: info
 The first successful load registers an ACME account if one does not exist yet. Configure the contact email and any required external account binding credentials before opening the panel. It does not create a certificate order or modify DNS records.
+:::
 
 These values describe the configured CA and its advertised metadata. The account URL is managed internally and is not displayed. Acmebot does not generate `_validation-persist` TXT values or support issuance through DNS-PERSIST-01 yet. See the [DNS-PERSIST-01 operating model](/guide/dns-persist-01).
 

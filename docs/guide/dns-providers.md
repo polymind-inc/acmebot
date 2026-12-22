@@ -102,7 +102,11 @@ The API accepts the same request through its existing issuance endpoint: specify
 
 **Dashboard issuance:** In the Issue Certificate form, choose **TXT record** and select the Azure DNS zone named `_acme-challenge.<domain>`. When the DNS name list is empty, the dashboard automatically adds the corresponding parent domain and wildcard to the existing DNS name list. Remove either name if it is not needed and issue the certificate normally. Existing DNS names are preserved when changing zones. No DNS alias or separate validation mode is needed.
 
-**Important:** For Azure DNS, Acmebot reads delegated-zone apex (`@`) TXT records through the Azure DNS management API. Existing TXT values, TTL, and metadata are preserved while ACME challenge values are added using ETag-protected conditional updates (`If-Match`). New record sets are created using `If-None-Match: *` to prevent overwriting concurrent changes. During cleanup, Acmebot removes only its own challenge values and deletes an empty record set only if Acmebot originally created it. Concurrent modifications trigger a fresh read and bounded retry. Other certificate clients sharing the same apex must also preserve existing TXT values; Acmebot cannot prevent an independent client from overwriting the record set. Failed operations may leave challenge values requiring investigation. Manual and automatic renewals use the same protected DNS-01 handling.
+For Azure DNS, Acmebot reads delegated-zone apex (`@`) TXT records through the Azure DNS management API. Existing TXT values, TTL, and metadata are preserved while ACME challenge values are added using ETag-protected conditional updates (`If-Match`). New record sets are created using `If-None-Match: *` to prevent overwriting concurrent changes. During cleanup, Acmebot removes only its own challenge values and deletes an empty record set only if Acmebot originally created it. Concurrent modifications trigger a fresh read and bounded retry. Manual and automatic renewals use the same protected DNS-01 handling.
+
+::: warning
+Other certificate clients sharing the same apex must also preserve existing TXT values; Acmebot cannot prevent an independent client from overwriting the record set. Failed operations may leave challenge values requiring investigation.
+:::
 
 A delegated `_acme-challenge.example.org` zone covers the certificate identifiers `example.org` and `*.example.org`. Other identifiers require their own corresponding challenge-zone delegation.
 
@@ -372,7 +376,9 @@ Acmebot__TransIp__CustomerName=<customer-name>
 Acmebot__TransIp__PrivateKeyName=<key-name>
 ```
 
+::: warning
 The app-wide managed identity must be allowed to read the Key Vault key and sign with it. The deployment template assigns only `Key Vault Certificates Officer`, which does not include key operations. For a vault that uses Azure RBAC, also assign `Key Vault Crypto User` on the key or vault. For a vault that uses access policies, grant the **Get** and **Sign** key permissions.
+:::
 
 ## UnitedDomains
 
