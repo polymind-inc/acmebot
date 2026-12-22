@@ -79,6 +79,17 @@ What to verify:
 - For TransIP, the identity has `Key Vault Crypto User`, or equivalent key permissions, for the key named by `Acmebot__TransIp__PrivateKeyName`.
 - Downstream services have their own Key Vault read permissions; Acmebot's identity does not grant them access.
 
+## Virtual Network Integration Problems
+
+| Symptom | Check |
+| --- | --- |
+| Deployment fails on the storage account or Function App | Confirm that the subnet meets the [network prerequisites](./deployment#network-prerequisites) and that the deploying identity can join it. |
+| Key Vault calls fail or time out | Confirm that the vault's hostname resolves to its private endpoint from the integration subnet, and that routing allows the connection. |
+| TXT record checks fail although the record exists | Allow outbound DNS to Google Public DNS, or set `Acmebot__UseSystemNameServer=true`. |
+| The Function App does not start, or storage calls return `403` | Confirm that the storage account allows the subnet the app currently uses, and that the subnet has a Storage service endpoint. |
+| Storage data cannot be opened in the Azure portal | This is expected from other networks. See [Storage account network access](./deployment#storage-account-network-access). |
+| ACME, DNS provider, or webhook calls fail | Compare your firewall rules with the [required outbound access](../reference/security#network-access). |
+
 ## Authentication or Authorization Fails
 
 Typical symptoms:

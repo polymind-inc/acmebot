@@ -104,10 +104,13 @@ Acmebot needs outbound access to:
 - DNS provider APIs.
 - Azure Resource Manager when using Azure DNS providers.
 - Azure Key Vault.
+- Azure Storage, for deployment packages, Functions runtime data, and ACME state.
+- Azure Monitor, for Application Insights telemetry.
 - The configured webhook endpoint, if any.
-- DNS resolvers used for challenge verification.
+- Google Public DNS (`8.8.8.8` and `8.8.4.4`, port 53) for challenge verification, or your own resolver when `Acmebot__UseSystemNameServer=true`.
+- GitHub Releases, to download the application package during deployment and updates.
 
-When using private networking or restricted outbound access, allow these dependencies explicitly.
+When using private networking or restricted outbound access, allow these dependencies explicitly. See [Networking](../guide/deployment#networking) for virtual network integration.
 
 ## Webhooks
 
