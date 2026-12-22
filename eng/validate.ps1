@@ -69,10 +69,10 @@ function Test-DeploymentTemplates {
 
     $deployment = Get-Content -Raw deploy/azuredeploy.json | ConvertFrom-Json
     $resources = $deployment.resources
-    if ('storageEndpoint' -notin $resources.storageAccount.dependsOn -or
+    if ('configureSubnet' -notin $resources.storageAccount.dependsOn -or
         'storageAccount' -notin $resources.functionApp.dependsOn -or
         $resources.storageAccount.properties.networkAcls -notlike '*restrictedStorageAcls*') {
-        throw 'Apply the subnet firewall when creating storage, after the endpoint and before the Function App.'
+        throw 'Configure the integration subnet before creating storage and the Function App.'
     }
 
     $acl = $deployment.variables.restrictedStorageAcls

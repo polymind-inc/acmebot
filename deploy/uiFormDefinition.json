@@ -1322,6 +1322,15 @@
               "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
             },
             {
+              "name": "subnetDelegationNotice",
+              "type": "Microsoft.Common.InfoBox",
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]",
+              "options": {
+                "style": "Info",
+                "text": "If the subnet has no delegation, this deployment delegates it to Microsoft.App/environments. Adding the delegation requires subnet write permission. Subnets delegated to another service cannot be used."
+              }
+            },
+            {
               "name": "storageEndpointNotice",
               "type": "Microsoft.Common.InfoBox",
               "visible": "[and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').storageAccess, 'subnet'))]",
@@ -1339,7 +1348,7 @@
               },
               "toolTip": {
                 "virtualNetwork": "Select an existing virtual network in the deployment region.",
-                "subnets": "Select a /27 or larger subnet delegated to Microsoft.App/environments."
+                "subnets": "Select a /27 or larger subnet with no delegation or one delegated to Microsoft.App/environments."
               },
               "scope": {
                 "subscriptionId": "[steps('basics').resourceScope.subscription.subscriptionId]",

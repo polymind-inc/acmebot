@@ -24,7 +24,7 @@ param keyVault keyVaultSettingsType = {
   createNew: true
 }
 
-@description('Resource ID of an existing subnet delegated to Microsoft.App/environments for outbound Function App traffic. Leave empty to disable virtual network integration.')
+@description('Resource ID of an existing subnet for outbound Function App traffic. The template adds the Microsoft.App/environments delegation if missing. Leave empty to disable virtual network integration.')
 param virtualNetworkSubnetId string = ''
 
 @description('Restrict storage to the integration subnet and enable Microsoft.Storage on it if no Storage service endpoint exists. Ignored without virtual network integration.')
@@ -101,7 +101,7 @@ var stateStorageContainerName = 'acmebot-state'
 var createKeyVault = keyVault.createNew
 var createLogAnalyticsWorkspace = monitoring.createLogAnalyticsWorkspace
 var useUserAssignedIdentity = managedIdentity.type == 'UserAssigned'
-var useStorageEndpoint = !empty(virtualNetworkSubnetId) && restrictStorageToSubnet
+var integrateSubnet = !empty(virtualNetworkSubnetId)
 var subnetIdParts = split(virtualNetworkSubnetId, '/')
 
 var userAssignedIdentityResourceId = managedIdentity.?userAssignedResourceId ?? ''
@@ -365,18 +365,19 @@ var acmebotAppSettings = concat([
 
 var functionPrincipalId = useUserAssignedIdentity ? userAssignedIdentity.?properties.principalId ?? '' : functionApp.identity.principalId
 
-resource integrationSubnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' existing = if (useStorageEndpoint) {
+resource integrationSubnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' existing = if (integrateSubnet) {
   scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
   name: '${subnetIdParts[8]}/${subnetIdParts[10]}'
 }
 
 // Evaluate the existing subnet before the nested deployment decides whether to update it.
-module storageEndpoint 'modules/storage_endpoint.bicep' = if (useStorageEndpoint) {
+module configureSubnet 'modules/integration_subnet.bicep' = if (integrateSubnet) {
   scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
   params: {
     virtualNetworkName: subnetIdParts[8]
     subnetName: subnetIdParts[10]
-    subnetProperties: useStorageEndpoint ? integrationSubnet!.properties : {}
+    subnetProperties: integrateSubnet ? integrationSubnet!.properties : {}
+    restrictStorageToSubnet: restrictStorageToSubnet
   }
 }
 
@@ -397,7 +398,7 @@ var restrictedStorageAcls = {
 resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
   name: storageAccountName
   dependsOn: [
-    storageEndpoint
+    configureSubnet
   ]
   location: location
   kind: 'StorageV2'

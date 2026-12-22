@@ -1,0 +1,43 @@
+{
+  "predictedResources": [
+    {
+      "id": "[resourceId(subscription().subscriptionId, resourceGroup().name, 'Microsoft.Network/virtualNetworks/subnets', 'test-network', 'integration')]",
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "name": "test-network/integration",
+      "apiVersion": "2025-05-01",
+      "properties": {
+        "addressPrefix": "10.0.0.0/27",
+        "addressPrefixes": null,
+        "applicationGatewayIPConfigurations": null,
+        "defaultOutboundAccess": null,
+        "delegations": [
+          {
+            "name": "flexConsumption",
+            "properties": {
+              "serviceName": "Microsoft.App/environments"
+            }
+          }
+        ],
+        "ipAllocations": null,
+        "ipamPoolPrefixAllocations": null,
+        "natGateway": null,
+        "networkSecurityGroup": null,
+        "privateEndpointNetworkPolicies": null,
+        "privateLinkServiceNetworkPolicies": null,
+        "routeTable": null,
+        "serviceEndpointPolicies": null,
+        "serviceEndpoints": [
+          {
+            "service": "Microsoft.Storage.Global",
+            "locations": null,
+            "networkIdentifier": null
+          }
+        ],
+        "serviceGateway": null,
+        "sharingScope": null
+      }
+    }
+  ],
+  "diagnostics": [],
+  "outputs": {}
+}

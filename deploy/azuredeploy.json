@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "12219476923972313413"
+      "templateHash": "12375149749630679791"
     }
   },
   "definitions": {
@@ -148,7 +148,7 @@
       "type": "string",
       "defaultValue": "",
       "metadata": {
-        "description": "Resource ID of an existing subnet delegated to Microsoft.App/environments for outbound Function App traffic. Leave empty to disable virtual network integration."
+        "description": "Resource ID of an existing subnet for outbound Function App traffic. The template adds the Microsoft.App/environments delegation if missing. Leave empty to disable virtual network integration."
       }
     },
     "restrictStorageToSubnet": {
@@ -214,7 +214,7 @@
     "createKeyVault": "[parameters('keyVault').createNew]",
     "createLogAnalyticsWorkspace": "[parameters('monitoring').createLogAnalyticsWorkspace]",
     "useUserAssignedIdentity": "[equals(parameters('managedIdentity').type, 'UserAssigned')]",
-    "useStorageEndpoint": "[and(not(empty(parameters('virtualNetworkSubnetId'))), parameters('restrictStorageToSubnet'))]",
+    "integrateSubnet": "[not(empty(parameters('virtualNetworkSubnetId')))]",
     "subnetIdParts": "[split(parameters('virtualNetworkSubnetId'), '/')]",
     "userAssignedIdentityResourceId": "[coalesce(tryGet(parameters('managedIdentity'), 'userAssignedResourceId'), '')]",
     "existingKeyVaultResourceId": "[coalesce(tryGet(parameters('keyVault'), 'resourceId'), '')]",
@@ -313,7 +313,7 @@
       "name": "[variables('userAssignedIdentityIdParts')[8]]"
     },
     "integrationSubnet": {
-      "condition": "[variables('useStorageEndpoint')]",
+      "condition": "[variables('integrateSubnet')]",
       "existing": true,
       "type": "Microsoft.Network/virtualNetworks/subnets",
       "apiVersion": "2025-05-01",
@@ -338,7 +338,7 @@
         "networkAcls": "[if(empty(parameters('virtualNetworkSubnetId')), null(), if(parameters('restrictStorageToSubnet'), variables('restrictedStorageAcls'), createObject('defaultAction', 'Allow', 'virtualNetworkRules', createArray())))]"
       },
       "dependsOn": [
-        "storageEndpoint"
+        "configureSubnet"
       ]
     },
     "workspace": {
@@ -464,11 +464,11 @@
         "enableRbacAuthorization": true
       }
     },
-    "storageEndpoint": {
-      "condition": "[variables('useStorageEndpoint')]",
+    "configureSubnet": {
+      "condition": "[variables('integrateSubnet')]",
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
-      "name": "[format('storageEndpoint-{0}', uniqueString('storageEndpoint', deployment().name))]",
+      "name": "[format('configureSubnet-{0}', uniqueString('configureSubnet', deployment().name))]",
       "subscriptionId": "[variables('subnetIdParts')[2]]",
       "resourceGroup": "[variables('subnetIdParts')[4]]",
       "properties": {
@@ -483,7 +483,10 @@
           "subnetName": {
             "value": "[variables('subnetIdParts')[10]]"
           },
-          "subnetProperties": "[if(variables('useStorageEndpoint'), createObject('value', reference('integrationSubnet')), createObject('value', createObject()))]"
+          "subnetProperties": "[if(variables('integrateSubnet'), createObject('value', reference('integrationSubnet')), createObject('value', createObject()))]",
+          "restrictStorageToSubnet": {
+            "value": "[parameters('restrictStorageToSubnet')]"
+          }
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
@@ -492,7 +495,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.48.1.52935",
-              "templateHash": "15795211756753080949"
+              "templateHash": "6316703273894741265"
             }
           },
           "parameters": {
@@ -504,19 +507,26 @@
             },
             "subnetProperties": {
               "type": "object"
+            },
+            "restrictStorageToSubnet": {
+              "type": "bool"
             }
           },
           "variables": {
+            "flexService": "Microsoft.App/environments",
             "endpoints": "[coalesce(tryGet(parameters('subnetProperties'), 'serviceEndpoints'), createArray())]",
             "services": "[map(variables('endpoints'), lambda('endpoint', toLower(lambdaVariables('endpoint').service)))]",
             "hasStorageEndpoint": "[or(contains(variables('services'), 'microsoft.storage'), contains(variables('services'), 'microsoft.storage.global'))]",
+            "addStorageEndpoint": "[and(parameters('restrictStorageToSubnet'), not(variables('hasStorageEndpoint')))]",
             "delegations": "[coalesce(tryGet(parameters('subnetProperties'), 'delegations'), createArray())]",
-            "delegatedServices": "[map(variables('delegations'), lambda('delegation', toLower(lambdaVariables('delegation').properties.serviceName)))]",
-            "writableDelegations": "[map(variables('delegations'), lambda('delegation', createObject('name', lambdaVariables('delegation').name, 'properties', createObject('serviceName', lambdaVariables('delegation').properties.serviceName))))]"
+            "conflicts": "[filter(variables('delegations'), lambda('delegation', not(equals(toLower(lambdaVariables('delegation').properties.serviceName), toLower(variables('flexService'))))))]",
+            "updateSubnet": "[if(empty(variables('conflicts')), or(empty(variables('delegations')), variables('addStorageEndpoint')), fail('Select an undelegated subnet or one delegated to Microsoft.App/environments'))]",
+            "writableDelegations": "[if(empty(variables('delegations')), createArray(createObject('name', 'flexConsumption', 'properties', createObject('serviceName', variables('flexService')))), map(variables('delegations'), lambda('delegation', createObject('name', lambdaVariables('delegation').name, 'properties', createObject('serviceName', lambdaVariables('delegation').properties.serviceName)))))]",
+            "writableEndpoints": "[map(variables('endpoints'), lambda('endpoint', createObject('service', lambdaVariables('endpoint').service, 'locations', tryGet(lambdaVariables('endpoint'), 'locations'), 'networkIdentifier', tryGet(lambdaVariables('endpoint'), 'networkIdentifier'))))]"
           },
           "resources": [
             {
-              "condition": "[not(variables('hasStorageEndpoint'))]",
+              "condition": "[variables('updateSubnet')]",
               "type": "Microsoft.Network/virtualNetworks/subnets",
               "apiVersion": "2025-05-01",
               "name": "[format('{0}/{1}', parameters('virtualNetworkName'), parameters('subnetName'))]",
@@ -525,7 +535,7 @@
                 "addressPrefixes": "[tryGet(parameters('subnetProperties'), 'addressPrefixes')]",
                 "applicationGatewayIPConfigurations": "[tryGet(parameters('subnetProperties'), 'applicationGatewayIPConfigurations')]",
                 "defaultOutboundAccess": "[tryGet(parameters('subnetProperties'), 'defaultOutboundAccess')]",
-                "delegations": "[if(contains(variables('delegatedServices'), 'microsoft.app/environments'), variables('writableDelegations'), fail('Select a subnet delegated to Microsoft.App/environments'))]",
+                "delegations": "[variables('writableDelegations')]",
                 "ipAllocations": "[tryGet(parameters('subnetProperties'), 'ipAllocations')]",
                 "ipamPoolPrefixAllocations": "[tryGet(parameters('subnetProperties'), 'ipamPoolPrefixAllocations')]",
                 "natGateway": "[tryGet(parameters('subnetProperties'), 'natGateway')]",
@@ -534,7 +544,7 @@
                 "privateLinkServiceNetworkPolicies": "[tryGet(parameters('subnetProperties'), 'privateLinkServiceNetworkPolicies')]",
                 "routeTable": "[tryGet(parameters('subnetProperties'), 'routeTable')]",
                 "serviceEndpointPolicies": "[tryGet(parameters('subnetProperties'), 'serviceEndpointPolicies')]",
-                "serviceEndpoints": "[concat(map(variables('endpoints'), lambda('endpoint', createObject('service', lambdaVariables('endpoint').service, 'locations', tryGet(lambdaVariables('endpoint'), 'locations'), 'networkIdentifier', tryGet(lambdaVariables('endpoint'), 'networkIdentifier')))), createArray(createObject('service', 'Microsoft.Storage')))]",
+                "serviceEndpoints": "[if(variables('addStorageEndpoint'), concat(variables('writableEndpoints'), createArray(createObject('service', 'Microsoft.Storage'))), variables('writableEndpoints'))]",
                 "serviceGateway": "[tryGet(parameters('subnetProperties'), 'serviceGateway')]",
                 "sharingScope": "[tryGet(parameters('subnetProperties'), 'sharingScope')]"
               }
