@@ -82,14 +82,13 @@ export default defineConfig({
     ["link", { rel: "icon", href: "/favicon.ico", sizes: "32x32" }],
     ["link", { rel: "icon", href: "/logo.svg", type: "image/svg+xml" }],
     ["meta", { name: "theme-color", content: "#0078d4" }],
-    ["link", { rel: "preconnect", href: "https://fonts.googleapis.com" }],
-    ["link", { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" }],
-    ["link", { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" }],
-    ["meta", { property: "og:title", content: "Acmebot — Automated TLS Certificate Management for Microsoft Azure" }],
-    ["meta", { property: "og:description", content: "Self-host open-source ACME certificate issuance and renewal in your Azure environment, store certificates in Key Vault, and connect them to Azure services." }],
     ["meta", { property: "og:image", content: "https://acmebot.dev/images/ogp.png" }],
     ["meta", { property: "og:type", content: "website" }],
     ["meta", { name: "twitter:card", content: "summary_large_image" }]
+  ],
+  transformHead: ({ title, description }) => [
+    ["meta", { property: "og:title", content: title }],
+    ["meta", { property: "og:description", content: description }]
   ],
   vite: {
     plugins: [pinDeploymentTemplates]

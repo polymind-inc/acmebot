@@ -61,8 +61,8 @@ function scrollToSection(event: MouseEvent, selector: string) {
             <div class="feature-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8m-4-4v4" /></svg>
             </div>
-            <h3>Replace one-off scripts</h3>
-            <p>Use the dashboard for daily work, the HTTP API for integrations, and the CLI for repeatable automation.</p>
+            <h3>Use one operation model</h3>
+            <p>Issue, renew, revoke, and track certificates the same way from the dashboard, HTTP API, or CLI.</p>
           </div>
           <div class="feature-card">
             <div class="feature-icon">
@@ -80,46 +80,16 @@ function scrollToSection(event: MouseEvent, selector: string) {
           </div>
           <div class="feature-card">
             <div class="feature-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" /></svg>
-            </div>
-            <h3>Use the CA your policy requires</h3>
-            <p>Start with Let's Encrypt, or use GlobalSign, Google Trust Services, SSL.com, ZeroSSL, or a custom ACME v2 endpoint.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section section-alt">
-      <div class="container">
-        <h2 class="section-title">Designed for production rollout</h2>
-        <p class="section-subtitle">Manage issuance and renewal in your subscription, with access controls and visibility into your own deployment.</p>
-        <div class="operations-grid">
-          <div class="operations-card">
-            <div class="operations-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" /></svg>
-            </div>
-            <h3>Connect to your environment</h3>
-            <p>Use your Key Vault, DNS provider, managed identity, and monitoring resources. Review deployment prerequisites before issuing a certificate.</p>
-          </div>
-          <div class="operations-card">
-            <div class="operations-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
-            </div>
-            <h3>Use one operation model</h3>
-            <p>Issue, renew, revoke, and track operations through the same model whether you use the dashboard, HTTP API, CLI, or scheduled renewal.</p>
-          </div>
-          <div class="operations-card">
-            <div class="operations-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
             </div>
             <h3>Keep access and visibility clear</h3>
-            <p>Protect the dashboard with authentication and app roles, scope Azure access with managed identity, and monitor your own deployment with Azure Application Insights.</p>
+            <p>Protect the dashboard with authentication and app roles, scope Azure access with managed identity, and monitor with Application Insights.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="services" class="section">
+    <section id="services" class="section section-alt">
       <div class="container">
         <h2 class="section-title">Bring renewed certificates to Azure services</h2>
         <p class="section-subtitle">Choose a service for integration guidance. Each service controls certificate pickup and rotation. If its native managed certificate meets your needs, that may be simpler.</p>
@@ -191,33 +161,33 @@ function scrollToSection(event: MouseEvent, selector: string) {
       </div>
     </section>
 
-    <section id="providers" class="section section-alt">
+    <section id="providers" class="section">
       <div class="container">
         <h2 class="section-title">DNS providers</h2>
         <p class="section-subtitle">Use the DNS provider you already run, or connect Acmebot to your own DNS automation API.</p>
         <div class="providers-grid">
-          <div class="provider-card">Azure DNS</div>
-          <div class="provider-card">Azure Private DNS</div>
-          <div class="provider-card">Cloudflare</div>
-          <div class="provider-card">Amazon Route 53</div>
-          <div class="provider-card">Google Cloud DNS</div>
-          <div class="provider-card">GoDaddy</div>
-          <div class="provider-card">Akamai Edge DNS</div>
-          <div class="provider-card">DNS Made Easy</div>
-          <div class="provider-card">Gandi LiveDNS</div>
-          <div class="provider-card">IONOS DNS</div>
-          <div class="provider-card">OVH</div>
-          <div class="provider-card">PowerDNS</div>
-          <div class="provider-card">Regfish</div>
-          <div class="provider-card">TransIP DNS</div>
-          <div class="provider-card">UnitedDomains</div>
-          <div class="provider-card">Custom DNS</div>
+          <a href="/guide/dns-providers#azure-dns" class="provider-card">Azure DNS</a>
+          <a href="/guide/dns-providers#azure-private-dns" class="provider-card">Azure Private DNS</a>
+          <a href="/guide/dns-providers#cloudflare" class="provider-card">Cloudflare</a>
+          <a href="/guide/dns-providers#amazon-route-53" class="provider-card">Amazon Route 53</a>
+          <a href="/guide/dns-providers#google-cloud-dns" class="provider-card">Google Cloud DNS</a>
+          <a href="/guide/dns-providers#godaddy" class="provider-card">GoDaddy</a>
+          <a href="/guide/dns-providers#akamai-edge-dns" class="provider-card">Akamai Edge DNS</a>
+          <a href="/guide/dns-providers#dns-made-easy" class="provider-card">DNS Made Easy</a>
+          <a href="/guide/dns-providers#gandi-livedns" class="provider-card">Gandi LiveDNS</a>
+          <a href="/guide/dns-providers#ionos-dns" class="provider-card">IONOS DNS</a>
+          <a href="/guide/dns-providers#ovh" class="provider-card">OVH</a>
+          <a href="/guide/dns-providers#powerdns" class="provider-card">PowerDNS</a>
+          <a href="/guide/dns-providers#regfish" class="provider-card">Regfish</a>
+          <a href="/guide/dns-providers#transip-dns" class="provider-card">TransIP DNS</a>
+          <a href="/guide/dns-providers#uniteddomains" class="provider-card">UnitedDomains</a>
+          <a href="/guide/dns-providers#custom-dns" class="provider-card">Custom DNS</a>
         </div>
         <p class="providers-note">Need another provider? The Custom DNS provider can connect Acmebot to your own DNS automation API.</p>
       </div>
     </section>
 
-    <section class="section">
+    <section class="section section-alt">
       <div class="container">
         <h2 class="section-title">Certificate authorities</h2>
         <p class="section-subtitle">Use a verified ACME v2 endpoint, choose a CA with EAB, or point Acmebot at your own ACME directory URL.</p>
@@ -251,10 +221,10 @@ function scrollToSection(event: MouseEvent, selector: string) {
       </div>
     </section>
 
-    <section id="deploy" class="section section-alt">
+    <section id="deploy" class="section">
       <div class="container">
         <h2 class="section-title">Deploy to Azure</h2>
-        <p class="section-subtitle">Start with the Azure Public template, then connect DNS permissions and dashboard authentication for your environment.</p>
+        <p class="section-subtitle">Deploy the template to the Azure public cloud, then connect DNS permissions and dashboard authentication for your environment.</p>
         <div class="deploy-grid">
           <div class="deploy-card deploy-card-primary">
             <h3 class="deploy-version">Acmebot v5 <span class="deploy-tag">GA</span></h3>
@@ -267,7 +237,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
               <li>Application Insights in your subscription</li>
             </ul>
             <div class="deploy-buttons">
-              <a href="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2FuiFormDefinition.json" class="btn btn-primary btn-deploy">Azure Public</a>
+              <a href="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2FuiFormDefinition.json" class="btn btn-primary btn-deploy">Deploy to Azure</a>
             </div>
           </div>
         </div>
@@ -277,7 +247,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
       </div>
     </section>
 
-    <section class="section">
+    <section class="section section-alt">
       <div class="container">
         <h2 class="section-title">From prerequisites to verified HTTPS</h2>
         <p class="section-subtitle">Follow the setup guide, then verify both the Key Vault certificate and the certificate your application serves.</p>
@@ -304,7 +274,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
       </div>
     </section>
 
-    <section class="section section-alt" aria-labelledby="articles-title">
+    <section class="section" aria-labelledby="articles-title">
       <div class="container">
         <h2 id="articles-title" class="section-title">Technical articles</h2>
         <p class="section-subtitle">Further reading on certificate lifetimes and operating Azure Functions. Use the guides here for deployment and integration steps.</p>
@@ -495,7 +465,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
 }
 
 .section {
-  padding: 96px 0;
+  padding: 72px 0;
   scroll-margin-top: 80px;
 }
 
@@ -519,7 +489,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
   font-size: 1.125rem;
   color: var(--text-secondary);
   text-align: center;
-  margin-bottom: 56px;
+  margin-bottom: 40px;
   max-width: 600px;
   margin-left: auto;
   margin-right: auto;
@@ -637,18 +607,6 @@ function scrollToSection(event: MouseEvent, selector: string) {
   color: #ffffff !important;
 }
 
-.btn-secondary {
-  background: var(--text-secondary);
-  color: #ffffff !important;
-  border-color: var(--text-secondary);
-}
-
-.btn-secondary:hover {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
-  color: #ffffff !important;
-}
-
 .btn-outline {
   background: transparent;
   color: var(--text-primary);
@@ -664,15 +622,13 @@ function scrollToSection(event: MouseEvent, selector: string) {
   transform: scale(0.97);
 }
 
-.features-grid,
-.operations-grid {
+.features-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 32px;
 }
 
 .feature-card,
-.operations-card,
 .step-card,
 .community-card,
 .service-card,
@@ -705,7 +661,6 @@ function scrollToSection(event: MouseEvent, selector: string) {
 }
 
 .feature-card h3,
-.operations-card h3,
 .step-card h3 {
   font-size: 1.1rem;
   font-weight: 700;
@@ -713,34 +668,10 @@ function scrollToSection(event: MouseEvent, selector: string) {
 }
 
 .feature-card p,
-.operations-card p,
 .step-card p {
   font-size: 0.9rem;
   color: var(--text-secondary);
   line-height: 1.6;
-}
-
-.operations-card {
-  padding: 32px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  text-align: center;}
-
-.operations-icon {
-  width: 56px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--primary-light);
-  border-radius: 50%;
-  margin: 0 auto 20px;
-  color: var(--primary);
-}
-
-.operations-icon svg {
-  width: 28px;
-  height: 28px;
 }
 
 .services-grid {
@@ -853,6 +784,11 @@ function scrollToSection(event: MouseEvent, selector: string) {
   font-size: 0.9rem;
   font-weight: 600;
   transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.landing-page a.provider-card {
+  padding: 12px 24px;
+  color: var(--text-primary);
 }
 
 .provider-card:hover {
@@ -1161,13 +1097,9 @@ function scrollToSection(event: MouseEvent, selector: string) {
   color: rgba(255, 255, 255, 0.7);
 }
 
-.hide-mobile {
-  display: inline;
-}
-
 @media (max-width: 900px) {
   .section {
-    padding: 64px 0;
+    padding: 48px 0;
   }
 
   .section-title {
@@ -1176,7 +1108,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
 
   .section-subtitle {
     font-size: 1rem;
-    margin-bottom: 40px;
+    margin-bottom: 28px;
   }
 
   .hero {
@@ -1195,12 +1127,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
     gap: 32px;
   }
 
-  .hide-mobile {
-    display: none;
-  }
-
   .features-grid,
-  .operations-grid,
   .steps-grid,
   .community-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -1278,7 +1205,6 @@ function scrollToSection(event: MouseEvent, selector: string) {
   }
 
   .features-grid,
-  .operations-grid,
   .steps-grid,
   .community-grid {
     grid-template-columns: 1fr;
