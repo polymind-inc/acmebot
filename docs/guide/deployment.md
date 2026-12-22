@@ -55,10 +55,9 @@ Virtual network integration is disabled by default. Enable it to reach private r
 
 1. Register `Microsoft.App` in the deployment subscription. Use a subnet of size `/27` or larger. Keep private endpoints and Container Apps environments on separate subnets.
 2. Select **Enabled**. The template automatically [restricts storage access](#storage-account-network-access) to the integration subnet and enables a Storage service endpoint if needed.
-3. Choose a network in the deployment subscription and region and check the integration subnet resource ID.
+3. Choose a network in the deployment subscription and region.
    - **New virtual network**. Create a network in the deployment resource group. Review the suggested network and subnet names and address ranges.
-   - **New subnet in an existing network**. Select **Add a new subnet to an existing virtual network**, choose the network, and enter a unique subnet name and an unused IPv4 CIDR within its address space.
-   - **Existing subnet**. Select the network and subnet. The template rejects delegations to other services.
+   - **Existing virtual network**. Select the network and an existing subnet. The template rejects delegations to other services. To add a subnet to an existing network, create it before opening the form or deploy directly with ARM or Bicep.
 4. Select **Use the system DNS resolver for DNS challenge checks** if your network blocks Google Public DNS or your validation zone is private. This sets `Acmebot__UseSystemNameServer=true`.
 
 The template adds the `Microsoft.App/environments` delegation if missing. The deploying identity needs permission to read the network, join the subnet, and create deployments in the virtual network's resource group. Creating a network requires virtual network write permission. Creating a subnet or changing its delegation or service endpoints requires subnet write permission.
