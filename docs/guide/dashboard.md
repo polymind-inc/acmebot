@@ -22,7 +22,7 @@ Change settings through the Function App configuration. The panel shows the sett
 
 ## ACME Account Information
 
-Select **Account** in the header to view the directory URL and CAA identities with copy buttons. The panel also shows the CA's DNS-PERSIST-01 issuer domain names, account hash prefix, and whether valid pre-provisioning metadata is available. CAA identities are separate from persistent-validation issuer names. Missing or malformed pre-provisioning metadata shows **Not available**.
+Select **Account** in the header to view the directory URL and CAA identities with copy buttons. The panel also shows the CA's DNS-PERSIST-01 issuer domain names, account hash prefix, and whether valid pre-provisioning metadata is available. CAA identities are separate from persistent-validation issuer names. Missing or malformed pre-provisioning metadata shows **Not available**. If the server does not report this metadata, the status is **Unknown**.
 
 ::: info
 The first successful load registers an ACME account if one does not exist yet. Configure the contact email and any required external account binding credentials before opening the panel. It does not create a certificate order or modify DNS records.
