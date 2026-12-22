@@ -24,8 +24,14 @@ param keyVault keyVaultSettingsType = {
   createNew: true
 }
 
-@description('Resource ID of an existing subnet for outbound Function App traffic. The template adds the Microsoft.App/environments delegation if missing. Leave empty to disable virtual network integration.')
+@description('Full resource ID of the new or existing integration subnet. Leave empty to disable virtual network integration.')
 param virtualNetworkSubnetId string = ''
+
+@description('Address space for a new virtual network. Leave empty to use an existing network.')
+param newVirtualNetworkAddressPrefixes string[] = []
+
+@description('IPv4 CIDR for a new integration subnet. Leave empty to use an existing subnet.')
+param newSubnetAddressPrefix string = ''
 
 @description('Restrict storage to the integration subnet and enable Microsoft.Storage on it if no Storage service endpoint exists. Ignored without virtual network integration.')
 param restrictStorageToSubnet bool = true
@@ -365,6 +371,19 @@ var acmebotAppSettings = concat([
 
 var functionPrincipalId = useUserAssignedIdentity ? userAssignedIdentity.?properties.principalId ?? '' : functionApp.identity.principalId
 
+module createNetwork 'modules/create_network.bicep' = if (integrateSubnet && !empty(newSubnetAddressPrefix)) {
+  scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
+  params: {
+    location: location
+    virtualNetworkName: subnetIdParts[8]
+    addressPrefixes: newVirtualNetworkAddressPrefixes
+    subnetName: subnetIdParts[10]
+    subnetPrefix: newSubnetAddressPrefix
+    restrictStorageToSubnet: restrictStorageToSubnet
+    tags: tagsByResource[?'Microsoft.Network/virtualNetworks'] ?? {}
+  }
+}
+
 resource integrationSubnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01' existing = if (integrateSubnet) {
   scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
   name: '${subnetIdParts[8]}/${subnetIdParts[10]}'
@@ -372,11 +391,16 @@ resource integrationSubnet 'Microsoft.Network/virtualNetworks/subnets@2025-05-01
 
 // Evaluate the existing subnet before the nested deployment decides whether to update it.
 module configureSubnet 'modules/integration_subnet.bicep' = if (integrateSubnet) {
+  // Read the live subnet after creation so redeployments retain changes made outside this template.
+  dependsOn: [
+    createNetwork
+  ]
   scope: resourceGroup(subnetIdParts[2], subnetIdParts[4])
   params: {
     virtualNetworkName: subnetIdParts[8]
     subnetName: subnetIdParts[10]
     subnetProperties: integrateSubnet ? integrationSubnet!.properties : {}
+    expectedPrefix: newSubnetAddressPrefix
     restrictStorageToSubnet: restrictStorageToSubnet
   }
 }

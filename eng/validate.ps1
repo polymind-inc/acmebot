@@ -69,7 +69,14 @@ function Test-DeploymentTemplates {
 
     $deployment = Get-Content -Raw deploy/azuredeploy.json | ConvertFrom-Json
     $resources = $deployment.resources
-    if ('configureSubnet' -notin $resources.storageAccount.dependsOn -or
+    $networkResources = $resources.createNetwork.properties.template.resources
+    if ($null -eq $networkResources.network.'@options'.onlyIfNotExists -or
+        $null -eq $networkResources.subnet.'@options'.onlyIfNotExists -or
+        'network' -notin $networkResources.subnet.dependsOn) {
+        throw 'Create the network before the subnet and preserve both on redeployment.'
+    }
+    if ('createNetwork' -notin $resources.configureSubnet.dependsOn -or
+        'configureSubnet' -notin $resources.storageAccount.dependsOn -or
         'storageAccount' -notin $resources.functionApp.dependsOn -or
         $resources.storageAccount.properties.networkAcls -notlike '*restrictedStorageAcls*') {
         throw 'Configure the integration subnet before creating storage and the Function App.'

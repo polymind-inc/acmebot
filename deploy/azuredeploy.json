@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "12375149749630679791"
+      "templateHash": "12443100193094452448"
     }
   },
   "definitions": {
@@ -148,7 +148,24 @@
       "type": "string",
       "defaultValue": "",
       "metadata": {
-        "description": "Resource ID of an existing subnet for outbound Function App traffic. The template adds the Microsoft.App/environments delegation if missing. Leave empty to disable virtual network integration."
+        "description": "Full resource ID of the new or existing integration subnet. Leave empty to disable virtual network integration."
+      }
+    },
+    "newVirtualNetworkAddressPrefixes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "defaultValue": [],
+      "metadata": {
+        "description": "Address space for a new virtual network. Leave empty to use an existing network."
+      }
+    },
+    "newSubnetAddressPrefix": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "IPv4 CIDR for a new integration subnet. Leave empty to use an existing subnet."
       }
     },
     "restrictStorageToSubnet": {
@@ -464,6 +481,123 @@
         "enableRbacAuthorization": true
       }
     },
+    "createNetwork": {
+      "condition": "[and(variables('integrateSubnet'), not(empty(parameters('newSubnetAddressPrefix'))))]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('createNetwork-{0}', uniqueString('createNetwork', deployment().name))]",
+      "subscriptionId": "[variables('subnetIdParts')[2]]",
+      "resourceGroup": "[variables('subnetIdParts')[4]]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "virtualNetworkName": {
+            "value": "[variables('subnetIdParts')[8]]"
+          },
+          "addressPrefixes": {
+            "value": "[parameters('newVirtualNetworkAddressPrefixes')]"
+          },
+          "subnetName": {
+            "value": "[variables('subnetIdParts')[10]]"
+          },
+          "subnetPrefix": {
+            "value": "[parameters('newSubnetAddressPrefix')]"
+          },
+          "restrictStorageToSubnet": {
+            "value": "[parameters('restrictStorageToSubnet')]"
+          },
+          "tags": {
+            "value": "[coalesce(tryGet(parameters('tagsByResource'), 'Microsoft.Network/virtualNetworks'), createObject())]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.48.1.52935",
+              "templateHash": "17126347620009130288"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string"
+            },
+            "virtualNetworkName": {
+              "type": "string"
+            },
+            "addressPrefixes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "subnetName": {
+              "type": "string"
+            },
+            "subnetPrefix": {
+              "type": "string"
+            },
+            "restrictStorageToSubnet": {
+              "type": "bool"
+            },
+            "tags": {
+              "type": "object",
+              "defaultValue": {}
+            }
+          },
+          "resources": {
+            "network": {
+              "condition": "[not(empty(parameters('addressPrefixes')))]",
+              "@options": {
+                "onlyIfNotExists": []
+              },
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2025-05-01",
+              "name": "[parameters('virtualNetworkName')]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "addressSpace": {
+                  "addressPrefixes": "[parameters('addressPrefixes')]"
+                }
+              }
+            },
+            "subnet": {
+              "@options": {
+                "onlyIfNotExists": []
+              },
+              "type": "Microsoft.Network/virtualNetworks/subnets",
+              "apiVersion": "2025-05-01",
+              "name": "[format('{0}/{1}', parameters('virtualNetworkName'), parameters('subnetName'))]",
+              "properties": {
+                "addressPrefix": "[parameters('subnetPrefix')]",
+                "delegations": [
+                  {
+                    "name": "flexConsumption",
+                    "properties": {
+                      "serviceName": "Microsoft.App/environments"
+                    }
+                  }
+                ],
+                "serviceEndpoints": "[if(parameters('restrictStorageToSubnet'), createArray(createObject('service', 'Microsoft.Storage')), createArray())]"
+              },
+              "dependsOn": [
+                "network"
+              ]
+            }
+          }
+        }
+      }
+    },
     "configureSubnet": {
       "condition": "[variables('integrateSubnet')]",
       "type": "Microsoft.Resources/deployments",
@@ -484,6 +618,9 @@
             "value": "[variables('subnetIdParts')[10]]"
           },
           "subnetProperties": "[if(variables('integrateSubnet'), createObject('value', reference('integrationSubnet')), createObject('value', createObject()))]",
+          "expectedPrefix": {
+            "value": "[parameters('newSubnetAddressPrefix')]"
+          },
           "restrictStorageToSubnet": {
             "value": "[parameters('restrictStorageToSubnet')]"
           }
@@ -495,7 +632,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.48.1.52935",
-              "templateHash": "6316703273894741265"
+              "templateHash": "17812344875455602419"
             }
           },
           "parameters": {
@@ -507,6 +644,10 @@
             },
             "subnetProperties": {
               "type": "object"
+            },
+            "expectedPrefix": {
+              "type": "string",
+              "defaultValue": ""
             },
             "restrictStorageToSubnet": {
               "type": "bool"
@@ -520,7 +661,8 @@
             "addStorageEndpoint": "[and(parameters('restrictStorageToSubnet'), not(variables('hasStorageEndpoint')))]",
             "delegations": "[coalesce(tryGet(parameters('subnetProperties'), 'delegations'), createArray())]",
             "conflicts": "[filter(variables('delegations'), lambda('delegation', not(equals(toLower(lambdaVariables('delegation').properties.serviceName), toLower(variables('flexService'))))))]",
-            "updateSubnet": "[if(empty(variables('conflicts')), or(empty(variables('delegations')), variables('addStorageEndpoint')), fail('Select an undelegated subnet or one delegated to Microsoft.App/environments'))]",
+            "matchesPrefix": "[or(or(empty(parameters('expectedPrefix')), equals(tryGet(parameters('subnetProperties'), 'addressPrefix'), parameters('expectedPrefix'))), contains(coalesce(tryGet(parameters('subnetProperties'), 'addressPrefixes'), createArray()), parameters('expectedPrefix')))]",
+            "updateSubnet": "[if(not(variables('matchesPrefix')), fail('A subnet with this name already exists with a different address prefix.'), if(not(empty(variables('conflicts'))), fail('Select an undelegated subnet or one delegated to Microsoft.App/environments'), or(empty(variables('delegations')), variables('addStorageEndpoint'))))]",
             "writableDelegations": "[if(empty(variables('delegations')), createArray(createObject('name', 'flexConsumption', 'properties', createObject('serviceName', variables('flexService')))), map(variables('delegations'), lambda('delegation', createObject('name', lambdaVariables('delegation').name, 'properties', createObject('serviceName', lambdaVariables('delegation').properties.serviceName)))))]",
             "writableEndpoints": "[map(variables('endpoints'), lambda('endpoint', createObject('service', lambdaVariables('endpoint').service, 'locations', tryGet(lambdaVariables('endpoint'), 'locations'), 'networkIdentifier', tryGet(lambdaVariables('endpoint'), 'networkIdentifier'))))]"
           },
@@ -553,6 +695,7 @@
         }
       },
       "dependsOn": [
+        "createNetwork",
         "integrationSubnet"
       ]
     },

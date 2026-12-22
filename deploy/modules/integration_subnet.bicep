@@ -3,6 +3,7 @@ targetScope = 'resourceGroup'
 param virtualNetworkName string
 param subnetName string
 param subnetProperties object
+param expectedPrefix string = ''
 param restrictStorageToSubnet bool
 
 var flexService = 'Microsoft.App/environments'
@@ -12,9 +13,12 @@ var hasStorageEndpoint = contains(services, 'microsoft.storage') || contains(ser
 var addStorageEndpoint = restrictStorageToSubnet && !hasStorageEndpoint
 var delegations = subnetProperties.?delegations ?? []
 var conflicts = filter(delegations, delegation => delegation.properties.serviceName !~ flexService)
-var updateSubnet = empty(conflicts)
-  ? empty(delegations) || addStorageEndpoint
-  : fail('Select an undelegated subnet or one delegated to Microsoft.App/environments')
+var matchesPrefix = empty(expectedPrefix) || subnetProperties.?addressPrefix == expectedPrefix || contains(subnetProperties.?addressPrefixes ?? [], expectedPrefix)
+var updateSubnet = !matchesPrefix
+  ? fail('A subnet with this name already exists with a different address prefix.')
+  : !empty(conflicts)
+      ? fail('Select an undelegated subnet or one delegated to Microsoft.App/environments')
+      : empty(delegations) || addStorageEndpoint
 
 var writableDelegations = empty(delegations) ? [
   {

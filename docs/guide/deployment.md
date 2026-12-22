@@ -53,14 +53,19 @@ For an existing vault, confirm that:
 
 Virtual network integration is disabled by default. Enable it to reach private resources such as an existing Key Vault. Integration routes all outbound Function App traffic through the virtual network. It leaves inbound access to the dashboard and API unchanged.
 
-1. Register `Microsoft.App` in the deployment subscription. Prepare a subnet of size `/27` or larger with no delegation or one delegated to `Microsoft.App/environments`. Keep private endpoints and Container Apps environments on separate subnets.
+1. Register `Microsoft.App` in the deployment subscription. Use a subnet of size `/27` or larger. Keep private endpoints and Container Apps environments on separate subnets.
 2. Select **Enabled** and choose **Storage account network access**. The default, **Integration subnet only**, [enables a Storage service endpoint](#storage-account-network-access) if needed. Choose **All networks** to integrate the Function App without restricting storage or adding an endpoint.
-3. Select an existing virtual network in the deployment subscription and region, choose the integration subnet, and check its resource ID. The portal may offer to create a network or show subnets with other delegations. The template requires an existing subnet and rejects delegations to other services.
+3. Choose a network in the deployment subscription and region and check the integration subnet resource ID.
+   - **New virtual network**. Create a network in the deployment resource group. Review the suggested network and subnet names and address ranges.
+   - **New subnet in an existing network**. Select **Add a new subnet to an existing virtual network**, choose the network, and enter a unique subnet name and an unused IPv4 CIDR within its address space.
+   - **Existing subnet**. Select the network and subnet. The template rejects delegations to other services.
 4. Select **Use the system DNS resolver for DNS challenge checks** if your network blocks Google Public DNS or your validation zone is private. This sets `Acmebot__UseSystemNameServer=true`.
 
-In both storage modes, the template adds the `Microsoft.App/environments` delegation if missing. The deploying identity needs permission to read the network, join the subnet, and create deployments in the virtual network's resource group. Changing the delegation or service endpoints also requires subnet write permission.
+In both storage modes, the template adds the `Microsoft.App/environments` delegation if missing. The deploying identity needs permission to read the network, join the subnet, and create deployments in the virtual network's resource group. Creating a network requires virtual network write permission. Creating a subnet or changing its delegation or service endpoints requires subnet write permission.
 
-For direct ARM or Bicep deployments, supply the full subnet resource ID in `virtualNetworkSubnetId`. Omit it or pass an empty string to disable integration. Disabling integration leaves the delegation and service endpoints in place.
+For direct ARM or Bicep deployments, supply the full target subnet resource ID in `virtualNetworkSubnetId`. To create a subnet, also set `newSubnetAddressPrefix` (for example, `10.0.1.0/24`). To create its virtual network as well, set `newVirtualNetworkAddressPrefixes` (for example, `["10.0.0.0/16"]`).
+
+Redeployment reuses resources with the same IDs. It does not resize the network or subnet. If the existing subnet has a different prefix from the requested one, deployment fails. Omit `virtualNetworkSubnetId` or pass an empty string to disable integration. Disabling integration leaves the network, subnet, delegation, and service endpoints in place.
 
 Check routing, firewall rules, and DNS before deploying. Allow access to GitHub Releases and Blob Storage for deployment and updates, and to the CA, DNS provider, Azure Storage, Key Vault, and Azure Monitor at runtime. For a private Key Vault, ensure its hostname resolves to the private endpoint from the selected network. See [Azure Functions networking options](https://learn.microsoft.com/azure/azure-functions/functions-networking-options).
 

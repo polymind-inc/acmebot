@@ -1296,7 +1296,7 @@
               "name": "integration",
               "type": "Microsoft.Common.OptionsGroup",
               "label": "Virtual network integration",
-              "toolTip": "Route outbound Function App traffic through an existing virtual network. The dashboard and API remain publicly reachable.",
+              "toolTip": "Route outbound Function App traffic through a virtual network. The dashboard and API remain publicly reachable.",
               "defaultValue": "Disabled",
               "constraints": {
                 "allowedValues": [
@@ -1340,15 +1340,66 @@
               }
             },
             {
+              "name": "addSubnet",
+              "type": "Microsoft.Common.CheckBox",
+              "label": "Add a new subnet to an existing virtual network",
+              "toolTip": "Leave unchecked to create a virtual network with a subnet or select an existing subnet.",
+              "constraints": {
+                "required": false
+              },
+              "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
+            },
+            {
+              "name": "existingNetwork",
+              "type": "Microsoft.Solutions.ResourceSelector",
+              "label": "Existing virtual network",
+              "toolTip": "Select a virtual network in the deployment region.",
+              "resourceType": "Microsoft.Network/virtualNetworks",
+              "scope": {
+                "subscriptionId": "[steps('basics').resourceScope.subscription.subscriptionId]",
+                "location": "[steps('basics').resourceScope.location.name]"
+              },
+              "visible": "[and(equals(steps('networkingStep').integration, 'enabled'), steps('networkingStep').addSubnet)]"
+            },
+            {
+              "name": "subnetName",
+              "type": "Microsoft.Common.TextBox",
+              "label": "New subnet name",
+              "defaultValue": "acmebot-integration",
+              "constraints": {
+                "required": true,
+                "regex": "^[A-Za-z0-9]([A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+                "validationMessage": "Enter a valid subnet name of up to 80 characters."
+              },
+              "visible": "[and(equals(steps('networkingStep').integration, 'enabled'), steps('networkingStep').addSubnet)]"
+            },
+            {
+              "name": "subnetPrefix",
+              "type": "Microsoft.Common.TextBox",
+              "label": "New subnet address range (CIDR)",
+              "placeholder": "10.0.1.0/24",
+              "toolTip": "Choose an unused range within the virtual network.",
+              "constraints": {
+                "required": true,
+                "regex": "^(([0-9]{1,2}|1[0-9]{2}|2[0-4][0-9]|25[0-5])[.]){3}([0-9]{1,2}|1[0-9]{2}|2[0-4][0-9]|25[0-5])/([0-9]|1[0-9]|2[0-7])$",
+                "validationMessage": "Enter an IPv4 CIDR block of size /27 or larger."
+              },
+              "visible": "[and(equals(steps('networkingStep').integration, 'enabled'), steps('networkingStep').addSubnet)]"
+            },
+            {
               "name": "virtualNetwork",
               "type": "Microsoft.Network.VirtualNetworkCombo",
               "label": {
-                "virtualNetwork": "Virtual network (existing only)",
+                "virtualNetwork": "Virtual network",
                 "subnets": "Subnets"
               },
               "toolTip": {
-                "virtualNetwork": "Select an existing virtual network in the deployment region.",
-                "subnets": "Select a /27 or larger subnet with no delegation or one delegated to Microsoft.App/environments."
+                "virtualNetwork": "Create or select a virtual network in the deployment region.",
+                "subnets": "Create or select a /27 or larger subnet for Flex Consumption."
+              },
+              "defaultValue": {
+                "name": "acmebot-vnet",
+                "addressPrefixSize": "/16"
               },
               "scope": {
                 "subscriptionId": "[steps('basics').resourceScope.subscription.subscriptionId]",
@@ -1361,23 +1412,27 @@
               "subnets": {
                 "integration": {
                   "label": "Integration subnet",
+                  "defaultValue": {
+                    "name": "acmebot-integration",
+                    "addressPrefixSize": "/24"
+                  },
                   "constraints": {
                     "minAddressPrefixSize": "/27"
                   }
                 }
               },
-              "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
+              "visible": "[and(equals(steps('networkingStep').integration, 'enabled'), not(steps('networkingStep').addSubnet))]"
             },
             {
               "name": "subnetId",
               "type": "Microsoft.Common.TextBox",
               "label": "Integration subnet resource ID",
               "readOnly": true,
-              "placeholder": "Select an existing virtual network and subnet",
-              "defaultValue": "[if(and(equals(steps('networkingStep').virtualNetwork.newOrExisting, 'existing'), not(empty(steps('networkingStep').virtualNetwork.subnets.integration.name))), concat('/subscriptions/', steps('basics').resourceScope.subscription.subscriptionId, '/resourceGroups/', steps('networkingStep').virtualNetwork.resourceGroup, '/providers/Microsoft.Network/virtualNetworks/', steps('networkingStep').virtualNetwork.name, '/subnets/', steps('networkingStep').virtualNetwork.subnets.integration.name), '')]",
+              "placeholder": "Create or select a virtual network and subnet",
+              "defaultValue": "[if(steps('networkingStep').addSubnet, if(empty(steps('networkingStep').existingNetwork.id), '', concat(steps('networkingStep').existingNetwork.id, '/subnets/', steps('networkingStep').subnetName)), if(empty(steps('networkingStep').virtualNetwork.subnets.integration.name), '', concat('/subscriptions/', steps('basics').resourceScope.subscription.subscriptionId, '/resourceGroups/', if(equals(steps('networkingStep').virtualNetwork.newOrExisting, 'new'), steps('basics').resourceScope.resourceGroup.name, steps('networkingStep').virtualNetwork.resourceGroup), '/providers/Microsoft.Network/virtualNetworks/', steps('networkingStep').virtualNetwork.name, '/subnets/', steps('networkingStep').virtualNetwork.subnets.integration.name)))]",
               "constraints": {
                 "required": true,
-                "validationMessage": "Select an existing virtual network and subnet. This template does not create networks."
+                "validationMessage": "Create or select a virtual network and subnet."
               },
               "visible": "[equals(steps('networkingStep').integration, 'enabled')]"
             },
@@ -1461,6 +1516,7 @@
                 "Microsoft.Insights/components",
                 "Microsoft.Web/serverfarms",
                 "Microsoft.Web/sites",
+                "Microsoft.Network/virtualNetworks",
                 "Microsoft.KeyVault/vaults"
               ]
             }
@@ -1572,6 +1628,8 @@
           "resourceId": "[if(equals(steps('keyvaultStep').createNew, 'existing'), steps('keyvaultStep').keyVaultSelector.id, '')]"
         },
         "virtualNetworkSubnetId": "[if(equals(steps('networkingStep').integration, 'enabled'), steps('networkingStep').subnetId, '')]",
+        "newVirtualNetworkAddressPrefixes": "[if(and(equals(steps('networkingStep').integration, 'enabled'), not(steps('networkingStep').addSubnet), equals(steps('networkingStep').virtualNetwork.newOrExisting, 'new')), steps('networkingStep').virtualNetwork.addressPrefixes, parse('[]'))]",
+        "newSubnetAddressPrefix": "[if(equals(steps('networkingStep').integration, 'enabled'), if(steps('networkingStep').addSubnet, steps('networkingStep').subnetPrefix, if(equals(steps('networkingStep').virtualNetwork.newOrExisting, 'new'), steps('networkingStep').virtualNetwork.subnets.integration.addressPrefix, '')), '')]",
         "restrictStorageToSubnet": "[and(equals(steps('networkingStep').integration, 'enabled'), equals(steps('networkingStep').storageAccess, 'subnet'))]",
         "monitoring": {
           "createLogAnalyticsWorkspace": "[equals(steps('loggingStep').createNew, 'create')]",
