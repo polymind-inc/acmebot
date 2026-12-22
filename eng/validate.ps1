@@ -67,6 +67,17 @@ function Test-DeploymentTemplates {
         Remove-Item -LiteralPath $output.FullName
     }
 
+    # The portal displays nested subnet name expressions literally, even when the schema accepts them.
+    $form = Get-Content -Raw deploy/uiFormDefinition.json | ConvertFrom-Json
+    $pickers = $form.view.properties.steps.elements | Where-Object type -eq 'Microsoft.Network.VirtualNetworkCombo'
+    foreach ($picker in $pickers) {
+        foreach ($subnet in $picker.subnets.PSObject.Properties.Value) {
+            if ($subnet.defaultValue.name -match '^\s*\[') {
+                throw 'Use a literal subnet name in VirtualNetworkCombo.'
+            }
+        }
+    }
+
     $deployment = Get-Content -Raw deploy/azuredeploy.json | ConvertFrom-Json
     $resources = $deployment.resources
     $networkResources = $resources.createNetwork.properties.template.resources

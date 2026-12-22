@@ -1351,7 +1351,7 @@
                 "integration": {
                   "label": "Integration subnet",
                   "defaultValue": {
-                    "name": "[if(equals(steps('basics').namingRule, 'prefixed'), concat('snet-', steps('basics').appPrefix), '')]",
+                    "name": "snet-integration",
                     "addressPrefixSize": "/24"
                   },
                   "constraints": {
