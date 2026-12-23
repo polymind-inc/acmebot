@@ -110,7 +110,7 @@ Acmebot tags each certificate with the endpoint that issued it. Scheduled renewa
 
 ## Renewal Behavior
 
-During scheduled renewal, Acmebot checks each enabled managed certificate in Key Vault. When the ACME directory supports ACME Renewal Information (ARI), each certificate follows the server-provided `suggestedWindow` and `Retry-After` timing. Renewal orders include the previous certificate identifier as `replaces` when the CA advertises ARI support. When ARI is unavailable for a certificate, Acmebot renews that certificate when the remaining certificate lifetime is no more than `Acmebot__RenewBeforeExpiry` percent. See [Operations](./operations) for the full renewal schedule.
+During scheduled renewal, Acmebot checks each enabled managed certificate in Key Vault. When the ACME directory supports ACME Renewal Information (ARI), each certificate follows the server-provided `suggestedWindow` and `Retry-After` timing. Renewal orders include the previous certificate identifier as `replaces` when the CA advertises ARI support. When ARI is unavailable for a certificate, Acmebot renews that certificate when the remaining certificate lifetime is no more than `Acmebot__RenewBeforeExpiry` percent. See [Operations](./operations) for the full renewal schedule. For upcoming lifetime reductions, see [Shorter Certificate Lifetimes](./certificate-lifetimes).
 
 ## CA Selection Guidance
 

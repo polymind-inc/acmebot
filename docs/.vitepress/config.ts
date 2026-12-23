@@ -35,6 +35,7 @@ const guideSidebar = [
     items: [
       { text: "Dashboard", link: "/guide/dashboard" },
       { text: "Operations", link: "/guide/operations" },
+      { text: "Shorter Certificate Lifetimes", link: "/guide/certificate-lifetimes" },
       { text: "Troubleshooting", link: "/guide/troubleshooting" },
       { text: "FAQ", link: "/guide/faq" },
       { text: "Support", link: "/guide/support" }

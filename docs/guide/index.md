@@ -61,6 +61,7 @@ The dashboard is a same-origin web app served by the Function App. It calls the 
 | Configure Azure DNS, Cloudflare, Route 53, or another DNS provider | [DNS Providers](./dns-providers) |
 | Use EAB or a CA other than Let's Encrypt | [Certificate Authorities](./certificate-authorities) |
 | Monitor certificate-level renewals and troubleshoot failures | [Operations](./operations) |
+| Prepare for 100-day and 47-day certificates | [Shorter Certificate Lifetimes](./certificate-lifetimes) |
 | Connect renewed certificates to Azure services | [Azure Service Integration](./service-integration) |
 | Diagnose failed issuance, renewal, or service sync | [Troubleshooting](./troubleshooting) |
 | Answer common deployment and operations questions | [FAQ](./faq) |
