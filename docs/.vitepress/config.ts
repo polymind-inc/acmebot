@@ -5,6 +5,7 @@ const guideSidebar = [
     text: "Start",
     items: [
       { text: "Overview", link: "/guide/" },
+      { text: "Key Vault Auto-Renewal", link: "/guide/key-vault-auto-renewal" },
       { text: "Getting Started", link: "/guide/getting-started" }
     ]
   },

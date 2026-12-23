@@ -80,7 +80,7 @@ For virtual machines and other workloads, your own provisioning workflow control
 ## Prepare Before the Dates
 
 1. **List your certificates.** Record the issuer, expiry date, consuming service, and how each certificate is renewed. Start with the ones renewed by hand.
-2. **Choose how to automate each one.** If a service's native managed certificate covers your domains and CA requirements, it is usually simpler. Use Acmebot when you need a specific ACME CA, wildcard or shared certificates, or one renewal process across services.
+2. **Choose how to automate each one.** If a service's native managed certificate covers your domains and CA requirements, it is usually simpler. Use Acmebot when you need a specific ACME CA, wildcard or shared certificates, or one renewal process across services. See [Key Vault Certificate Auto-Renewal](./key-vault-auto-renewal#choose-a-renewal-method) for a comparison.
 3. **Remove fixed renewal intervals.** Replace scripts and calendar reminders that assume a 90-day or one-year certificate.
 4. **Test a full rotation.** [Renew a certificate manually](./dashboard#renew-a-certificate), then confirm that the public endpoint serves the new one.
 5. **Alert on failures.** Send `Failed` events to a [webhook](./operations#webhook-notifications) that your team watches, and monitor the expiry date served by each public endpoint.

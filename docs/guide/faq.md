@@ -20,7 +20,7 @@ Acmebot applies ARI per certificate. A certificate can wait for its CA-provided 
 
 ## Can I use an existing Key Vault?
 
-Yes. Deploy Acmebot against the existing vault and grant the Function App identity permission to read and manage certificates. For vaults using Azure RBAC, `Key Vault Certificates Officer` is the typical role; vaults using access policies need equivalent certificate permissions.
+Yes. Deploy Acmebot against the existing vault and grant the Function App identity permission to read and manage certificates. For vaults using Azure RBAC, `Key Vault Certificates Officer` is the typical role; vaults using access policies need equivalent certificate permissions. To replace a certificate that is already in the vault, see [Move an Existing Certificate to Acmebot](./key-vault-auto-renewal#move-an-existing-certificate-to-acmebot).
 
 ## Can multiple Azure services use the same certificate?
 

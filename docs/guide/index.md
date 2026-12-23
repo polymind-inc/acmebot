@@ -54,6 +54,7 @@ The dashboard is a same-origin web app served by the Function App. It calls the 
 
 | Goal | Start here |
 | --- | --- |
+| Check what Key Vault renews and choose a method | [Key Vault Certificate Auto-Renewal](./key-vault-auto-renewal) |
 | Deploy a new environment | [Getting Started](./getting-started) |
 | Understand portal template inputs | [Deployment](./deployment) |
 | Migrate an existing v4 deployment | [Migrating from v4 to v5](./migration-v5) |
