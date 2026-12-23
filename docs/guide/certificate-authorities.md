@@ -1,5 +1,6 @@
 ---
-description: "Use Let's Encrypt, ZeroSSL, Google Trust Services, GlobalSign, or SSL.com as the ACME certificate authority for Acmebot on Azure, including ARI-aware renewal behavior."
+title: "ACME Certificate Authorities for Azure: Let's Encrypt, ZeroSSL, GlobalSign and More"
+description: "Configure Let's Encrypt, ZeroSSL, Google Trust Services, GlobalSign, or SSL.com as the ACME CA for Azure Key Vault certificates, including endpoints and EAB."
 ---
 
 # Certificate Authorities

@@ -1,6 +1,6 @@
 ---
-title: Application Gateway TLS Certificates
-description: Connect Acmebot certificates in Key Vault to Application Gateway v2 HTTPS listeners, configure versionless rotation, and verify the public TLS endpoint.
+title: "Automate Application Gateway TLS Certificates with Key Vault"
+description: "Issue and renew ACME certificates in Key Vault with Acmebot, connect them to Application Gateway v2 HTTPS listeners, and configure versionless rotation."
 ---
 
 # Application Gateway TLS Certificates
