@@ -28,7 +28,7 @@ The default fallback renewal threshold is 30% of the certificate lifetime:
 Acmebot__RenewBeforeExpiry=30
 ```
 
-For example, a 90-day certificate is renewed when about 27 days remain. Use a larger value when downstream distribution takes longer or your organization requires a longer safety margin.
+For example, a 90-day certificate is renewed when about 27 days remain. Use a larger value when downstream distribution takes longer or your organization requires a longer safety margin. See [Shorter Certificate Lifetimes](./certificate-lifetimes) for upcoming CA changes and how they affect renewal timing.
 
 No separate pre-processing delay is added before due certificates are renewed.
 
