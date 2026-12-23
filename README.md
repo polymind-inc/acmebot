@@ -62,7 +62,7 @@ The v5 deployment template supports the Azure public cloud only because Flex Con
 
 <a href="https://acmebot.dev/guide/deployment"><img src="https://aka.ms/deploytoazurebutton" alt="Deploy to Azure" /></a>
 
-For detailed setup instructions and DNS provider configuration, see the [Getting Started](https://acmebot.dev/guide/getting-started.html) guide.
+For detailed setup instructions and DNS provider configuration, see the [Getting Started](https://acmebot.dev/guide/getting-started) guide.
 
 ## Sponsors
 
@@ -83,7 +83,7 @@ Commercial support is optional and intended for organizations running Acmebot in
 
 Acmebot remains fully open source and free to use under the Apache License 2.0. Community questions and bug reports continue to be handled through GitHub Discussions and Issues.
 
-To discuss commercial support, visit the [Polymind Acmebot support page](https://polymind.jp/acmebot) or see the [Support guide](https://acmebot.dev/guide/support.html).
+To discuss commercial support, visit the [Polymind Acmebot support page](https://polymind.jp/acmebot) or see the [Support guide](https://acmebot.dev/guide/support).
 
 ## Community
 

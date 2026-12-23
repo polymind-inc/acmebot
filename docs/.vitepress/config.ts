@@ -1,4 +1,4 @@
-import { defineConfig } from "vitepress";
+import { defineConfig, type HeadConfig } from "vitepress";
 
 const guideSidebar = [
   {
@@ -86,10 +86,18 @@ export default defineConfig({
     ["meta", { property: "og:type", content: "website" }],
     ["meta", { name: "twitter:card", content: "summary_large_image" }]
   ],
-  transformHead: ({ title, description }) => [
-    ["meta", { property: "og:title", content: title }],
-    ["meta", { property: "og:description", content: description }]
-  ],
+  transformHead: ({ page, title, description }) => {
+    const head: HeadConfig[] = [
+      ["meta", { property: "og:title", content: title }],
+      ["meta", { property: "og:description", content: description }]
+    ];
+    if (page !== "404.md") {
+      // GitHub Pages serves both /page and /page.html, so point search engines at the clean URL.
+      const path = page.replace(/(^|\/)index\.md$/, "$1").replace(/\.md$/, "");
+      head.push(["link", { rel: "canonical", href: `${hostname}/${path}` }]);
+    }
+    return head;
+  },
   vite: {
     plugins: [pinDeploymentTemplates]
   },

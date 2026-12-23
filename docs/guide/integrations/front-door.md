@@ -1,6 +1,6 @@
 ---
-title: Front Door TLS Certificates
-description: Use Acmebot certificates with Azure Front Door Standard or Premium, configure Key Vault access and Latest rotation, and verify HTTPS at the edge.
+title: "Automate Azure Front Door TLS Certificates with Key Vault"
+description: "Issue and renew ACME certificates in Key Vault with Acmebot, connect them to Azure Front Door Standard or Premium, and rotate them with Latest."
 ---
 
 # Front Door TLS Certificates

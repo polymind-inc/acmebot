@@ -1,5 +1,6 @@
 ---
-description: "Step-by-step guide to deploy Acmebot and issue your first certificate into Azure Key Vault with DNS-01 validation and ARI-aware renewal."
+title: "Automate ACME Certificates with Azure Key Vault"
+description: "Deploy Acmebot to Azure and issue your first certificate into Key Vault from Let's Encrypt, ZeroSSL, or another ACME CA, with DNS-01 validation and automatic renewal."
 ---
 
 # Getting Started
