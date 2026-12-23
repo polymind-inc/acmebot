@@ -56,14 +56,18 @@ Shorter validation reuse also means that CAs check domain control more often. Ke
 
 ## Check Your Azure Services
 
-A renewed certificate in Key Vault does not protect an endpoint until the service picks it up. With 14 days left at renewal, a missed update leaves less time to react.
+A renewed certificate in Key Vault does not protect an endpoint until the service picks it up. The time left for that depends on when the certificate was renewed. For example, a 47-day certificate renewed at the default fallback threshold has about 14 days left. With ARI, a different lifetime, or a custom threshold, use the CA's renewal window or your configured threshold instead.
 
 | Service | Picks up a new version | Requirement |
 | --- | --- | --- |
+| Azure Web PubSub | Typically within an hour | Secret version left empty |
+| Azure SignalR Service | Usually within an hour | Secret version left empty |
 | Application Gateway v2 | Checks every four hours | Versionless secret identifier |
 | Azure Container Apps | Within 12 hours | Certificate imported from Key Vault |
 | App Service | Within 24 hours | Certificate imported from Key Vault |
+| API Management | Within 1 to 2 days | Tier with an SLA and a Key Vault-backed custom domain |
 | Azure Front Door Standard/Premium | Within 72 hours | Secret version set to `Latest` |
+| Azure Event Grid Namespaces | No confirmed timing; check the endpoint after each renewal | Unversioned certificate URL |
 
 Look for these cases, which do not update automatically:
 
@@ -71,7 +75,7 @@ Look for these cases, which do not update automatically:
 - A Key Vault reference that includes a version.
 - A certificate copied to a virtual machine or another host by hand.
 
-See [Azure Service Integration](./service-integration) for the setup of each service.
+For virtual machines and other workloads, your own provisioning workflow controls the timing. See [Azure Service Integration](./service-integration) for the setup of each service.
 
 ## Prepare Before the Dates
 
