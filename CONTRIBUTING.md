@@ -25,6 +25,20 @@ git clone https://github.com/polymind-inc/acmebot.git
 cd acmebot
 ```
 
+## Branch Naming
+
+Name new work branches `<type>/<short-description>`. Choose the type by the main purpose of the pull request, even when an agent creates the branch. Dependabot may keep its generated branch names.
+
+| Type | Use for | Example |
+| --- | --- | --- |
+| `feat` | New features and enhancements | `feat/vnet-storage-integration` |
+| `fix` | Bug fixes | `fix/dns-challenge-cleanup` |
+| `docs` | Documentation changes | `docs/key-vault-auto-renewal` |
+| `deps` | Dependency updates | `deps/azure-functions-sdk` |
+| `chore` | Refactoring, tests, CI and other maintenance | `chore/simplify-validation` |
+
+Use a short English description with lowercase letters, digits and hyphens. Leave issue numbers for the pull request description.
+
 ## Build and Validation
 
 Run the same checks as CI from the repository root with PowerShell 7.4 or later.

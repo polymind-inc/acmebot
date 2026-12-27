@@ -24,6 +24,10 @@ against the PR diff and the submission checklist in CONTRIBUTING.md. Report
 checks run, failures and skipped checks. Regenerate ARM templates from Bicep
 when needed. Keep local credentials, certificates and settings out of fixtures.
 
+## Branch naming
+
+Follow [Branch Naming](CONTRIBUTING.md#branch-naming) when creating a branch.
+
 ## Commit and pull request writing
 
 When generating commit messages, pull request titles, or pull request descriptions,
