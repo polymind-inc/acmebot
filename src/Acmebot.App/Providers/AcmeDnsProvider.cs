@@ -27,6 +27,8 @@ public class AcmeDnsProvider : IDnsProvider
 
     private static Configuration CreateConfiguration(AcmeDnsOptions options, HttpMessageHandler? handler)
     {
+        ValidateSettings(options);
+
         var idnMapping = new IdnMapping();
         var normalizedZones = options.Zones.Select(x => new { Name = idnMapping.GetAscii(x.Name), Options = x }).ToArray();
 
@@ -49,6 +51,42 @@ public class AcmeDnsProvider : IDnsProvider
 
         var zones = normalizedZones.ToDictionary(x => x.Name, x => x.Options, StringComparer.OrdinalIgnoreCase);
         return new Configuration(zones, new AcmeDnsClient(options.Endpoint, handler));
+    }
+
+    private static void ValidateSettings(AcmeDnsOptions options)
+    {
+        if (!Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https"))
+        {
+            throw new InvalidOperationException("Acmebot:AcmeDns:Endpoint must be an absolute HTTP or HTTPS URL.");
+        }
+
+        if (options.PropagationSeconds < 0)
+        {
+            throw new InvalidOperationException("Acmebot:AcmeDns:PropagationSeconds must be zero or greater.");
+        }
+
+        if (options.Zones.Length == 0)
+        {
+            throw new InvalidOperationException("Acmebot:AcmeDns:Zones must contain at least one domain mapping.");
+        }
+
+        // Configuration binding does not enforce C# required members.
+        for (var i = 0; i < options.Zones.Length; i++)
+        {
+            var zone = options.Zones[i];
+            RequireZoneSetting(i, nameof(zone.Name), zone.Name);
+            RequireZoneSetting(i, nameof(zone.Subdomain), zone.Subdomain);
+            RequireZoneSetting(i, nameof(zone.Username), zone.Username);
+            RequireZoneSetting(i, nameof(zone.Password), zone.Password);
+        }
+
+        static void RequireZoneSetting(int index, string name, string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                throw new InvalidOperationException($"Acmebot:AcmeDns:Zones:{index}:{name} is required.");
+            }
+        }
     }
 
     public string Name => "acme-dns";

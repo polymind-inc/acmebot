@@ -180,14 +180,14 @@ Acmebot uses the Google Cloud DNS read/write OAuth scope and ignores private man
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `Acmebot__AcmeDns__Endpoint` | Required | Base URL of the acme-dns API. |
-| `Acmebot__AcmeDns__PropagationSeconds` | `30` | Initial wait after writing TXT values. |
+| `Acmebot__AcmeDns__Endpoint` | Required | Absolute HTTP or HTTPS base URL of the acme-dns API. Use HTTPS to protect registration credentials. |
+| `Acmebot__AcmeDns__PropagationSeconds` | `30` | Seconds to wait after writing TXT values. Set to `0` to start checking immediately. Negative values are invalid. |
 | `Acmebot__AcmeDns__Zones__0__Name` | Required | Domain being validated, without `_acme-challenge` or a wildcard prefix. |
 | `Acmebot__AcmeDns__Zones__0__Subdomain` | Required | Subdomain identifier returned by acme-dns registration. Each zone requires a unique identifier. |
 | `Acmebot__AcmeDns__Zones__0__Username` | Required | Registration username sent in `X-Api-User`. |
 | `Acmebot__AcmeDns__Zones__0__Password` | Required | Registration password sent in `X-Api-Key`. |
 
-Use successive zone indices for additional domain mappings. See [acme-dns setup and limits](../guide/dns-providers#acme-dns) for CNAME delegation and TXT value handling.
+Configure at least one mapping. Each mapping requires a nonblank `Name`, `Subdomain`, `Username`, and `Password`. Use successive zone indices for additional mappings. See [acme-dns setup and limits](../guide/dns-providers#acme-dns) for CNAME delegation and TXT value handling.
 
 ### Custom DNS
 

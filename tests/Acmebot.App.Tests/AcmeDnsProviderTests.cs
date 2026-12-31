@@ -5,6 +5,8 @@ using Acmebot.App.Extensions;
 using Acmebot.App.Options;
 using Acmebot.App.Providers;
 
+using Microsoft.Extensions.Configuration;
+
 using Xunit;
 
 namespace Acmebot.App.Tests;
@@ -149,6 +151,70 @@ public sealed class AcmeDnsProviderTests
 
         Assert.Equal([1L, 1L, 2L, 2L], handler.Seconds);
         Assert.Equal(["apex", "wildcard", "apex", "wildcard"], handler.Requests.Select(x => x.Txt));
+    }
+
+    [Theory]
+    [InlineData("Endpoint", null)]
+    [InlineData("Endpoint", " ")]
+    [InlineData("Endpoint", "ftp://dns.example/")]
+    [InlineData("Zones:0:Name", null)]
+    [InlineData("Zones:0:Name", " ")]
+    [InlineData("Zones:0:Subdomain", null)]
+    [InlineData("Zones:0:Subdomain", " ")]
+    [InlineData("Zones:0:Username", null)]
+    [InlineData("Zones:0:Username", " ")]
+    [InlineData("Zones:0:Password", null)]
+    [InlineData("Zones:0:Password", " ")]
+    [InlineData("PropagationSeconds", "-1")]
+    public async Task ListZonesAsync_RejectsInvalidBoundSettingsWithoutExposingCredentials(string setting, string? value)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Acmebot:AcmeDns:Endpoint"] = "https://dns.example/",
+            ["Acmebot:AcmeDns:Zones:0:Name"] = "example.com",
+            ["Acmebot:AcmeDns:Zones:0:Subdomain"] = "registration",
+            ["Acmebot:AcmeDns:Zones:0:Username"] = "credential-marker-user",
+            ["Acmebot:AcmeDns:Zones:0:Password"] = "credential-marker-password"
+        };
+        var key = $"Acmebot:AcmeDns:{setting}";
+        if (value is null)
+        {
+            settings.Remove(key);
+        }
+        else
+        {
+            settings[key] = value;
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var options = configuration.GetSection("Acmebot").Get<AcmebotOptions>()!;
+        var provider = new AcmeDnsProvider(options.AcmeDns!);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.ListZonesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains(key, exception.Message);
+        Assert.DoesNotContain("credential-marker", exception.Message);
+    }
+
+    [Fact]
+    public async Task ListZonesAsync_RequiresAtLeastOneMapping()
+    {
+        var provider = new AcmeDnsProvider(CreateOptions());
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.ListZonesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("Acmebot:AcmeDns:Zones", exception.Message);
+    }
+
+    [Fact]
+    public async Task ListZonesAsync_AllowsZeroPropagationDelay()
+    {
+        var options = CreateOptions("example.com");
+        options.PropagationSeconds = 0;
+        var provider = new AcmeDnsProvider(options);
+
+        Assert.Single(await provider.ListZonesAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(TimeSpan.Zero, provider.PropagationDelay);
     }
 
     private static AcmeDnsOptions CreateOptions(params string[] names) => new()
