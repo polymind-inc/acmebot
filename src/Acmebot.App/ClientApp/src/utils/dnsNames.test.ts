@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest';
 
-import { createDelegatedCnameInstructions, createManagedDnsName, getNsDelegatedDnsNames, readDnsNameInput, validateOptionalDnsAlias } from './dnsNames';
+import { createDelegatedCnameInstructions, createDelegatedDnsAlias, createManagedDnsName, getNsDelegatedDnsNames, readDnsNameInput, validateOptionalDnsAlias } from './dnsNames';
+
+it('does not generate a CNAME alias for an existing acme-dns registration', () => {
+  const mapping = { name: 'example.org', dnsProviderName: 'acme-dns' };
+  expect(createDelegatedDnsAlias(['example.org'], mapping)).toBe('');
+  expect(createManagedDnsName('@', mapping)).toBe('example.org');
+  expect(createDelegatedDnsAlias(['example.org'], { ...mapping, dnsProviderName: 'Azure DNS' })).toMatch(/\.example\.org$/);
+});
 
 const zone = { name: 'Example.org.', dnsProviderName: 'Azure DNS' };
 

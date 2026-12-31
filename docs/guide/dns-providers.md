@@ -68,11 +68,15 @@ Acmebot__AcmeDns__Zones__0__Username=<registration-username>
 Acmebot__AcmeDns__Zones__0__Password=<registration-password>
 ```
 
-Select `acme-dns` as the DNS provider. `Name` is the domain being validated, without `_acme-challenge` or a wildcard prefix. Unicode and punycode names are accepted; names must be unique regardless of case or representation. `Subdomain` is the registration's identifier, not its full DNS name.
+In the dashboard, choose **TXT record** and select the mapped domain under **acme-dns**. The **CNAME alias** mode generates a new alias, so it excludes acme-dns. With the CLI, use `--dns-provider acme-dns` and omit `--dns-alias` for this setup.
+
+`Name` is the domain being validated, without `_acme-challenge` or a wildcard prefix. Unicode and punycode names are accepted; names must be unique regardless of case or representation. `Subdomain` is the registration's identifier, not its full DNS name.
 
 Add further mappings at `Zones__1`, `Zones__2`, and so on. For a child domain such as `www.example.com`, configure its own mapping and `_acme-challenge.www.example.com` CNAME. Each mapping requires a separate acme-dns registration with a unique `Subdomain`. Acmebot checks for an exact mapping before creating an ACME order. A domain and its wildcard use the same mapping.
 
-acme-dns retains two rotating TXT values, so a domain and its wildcard can be validated together. Acmebot rejects more than two distinct TXT values in one update operation before writing any values. Avoid concurrent certificate operations sharing a registration, because later updates can replace values still needed by another operation.
+If you explicitly set `dnsAlias` through the API or `--dns-alias` through the CLI, the alias must match a configured mapping. All names then share one registration. Acmebot accepts at most two distinct certificate DNS names in that case, even when the CA could reuse valid authorizations.
+
+acme-dns retains two rotating TXT values, so a domain and its wildcard can be validated together. Acmebot waits one second before writing a pair so an immediate retry can update both records. Acmebot rejects more than two distinct TXT values in one update operation before writing any values. Avoid concurrent certificate operations sharing a registration, because later updates can replace values still needed by another operation.
 
 Cleanup is a no-op because the acme-dns API has no record deletion operation. Subsequent updates replace old challenge values.
 

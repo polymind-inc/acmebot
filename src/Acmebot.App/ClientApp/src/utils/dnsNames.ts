@@ -140,8 +140,13 @@ function toAsciiOrNull(value: string): string | null {
   }
 }
 
+export function supportsDnsAlias(dnsProviderName: string): boolean {
+  // acme-dns mappings already point to a preconfigured CNAME.
+  return dnsProviderName !== 'acme-dns';
+}
+
 export function createDelegatedDnsAlias(dnsNames: string[], zone: SelectableDnsZone): string {
-  if (dnsNames.length === 0) {
+  if (dnsNames.length === 0 || !supportsDnsAlias(zone.dnsProviderName)) {
     return '';
   }
 
