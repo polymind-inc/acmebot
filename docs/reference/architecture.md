@@ -70,6 +70,8 @@ Acmebot keeps ACME account state in one of two locations, depending on the envir
 
 The v5 deployment template creates the `acmebot-state` container.
 
+Acmebot generates an ECDSA P-384 key (ES384) for each new ACME account. The configured CA must support ES384 for account registration. Acmebot reuses existing account keys without rotating them. Certificate key settings are independent of the account key.
+
 When several workers start at the same time, a lock scoped to the endpoint host lets one worker create the ACME account while the others wait and reuse it. This lock has not been verified across hosts on mounted Azure Files.
 
 The file system store uses fixed filenames directly under the endpoint directory. Limit write access to this directory, its contents, and its ancestors to trusted principals.

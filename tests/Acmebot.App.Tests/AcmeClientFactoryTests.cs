@@ -1,6 +1,8 @@
 ﻿using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 using Acmebot.Acme;
@@ -65,22 +67,79 @@ public sealed class AcmeClientFactoryTests
     }
 
     [Fact]
+    public async Task CreateClientAsync_WithExistingAccountAndLegacyEcJson_ReusesAccountAndKey()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var parameters = key.ExportParameters(includePrivateParameters: true);
+        var export = JsonSerializer.Serialize(new
+        {
+            HashSize = 256,
+            D = parameters.D,
+            X = parameters.Q.X,
+            Y = parameters.Q.Y
+        });
+
+        var signature = await SignWithExistingAccountAsync("ES256", export);
+
+        Assert.True(key.VerifyData("account test"u8, signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+    }
+
+    [Fact]
+    public async Task CreateClientAsync_WithExistingAccountAndLegacyRsaXml_ReusesAccountAndKey()
+    {
+        using var key = RSA.Create(2048);
+
+        var signature = await SignWithExistingAccountAsync("RS256", key.ToXmlString(includePrivateParameters: true));
+
+        Assert.True(key.VerifyData("account test"u8, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+    }
+
+    [Theory]
+    [InlineData("ES256")]
+    [InlineData("RS256")]
+    public async Task CreateClientAsync_WithPersistedKey_ReusesOriginalKey(string keyType)
+    {
+        using var state = new TestStateDirectory();
+        var store = new FileSystemAcmeStateStore(state.Path);
+        using AsymmetricAlgorithm key = keyType == "ES256" ? ECDsa.Create(ECCurve.NamedCurves.nistP256) : RSA.Create(2048);
+        var original = new AccountKey { KeyType = keyType, KeyExport = key.ExportPkcs8PrivateKeyPem() };
+        await store.SaveAsync(original, "account_key.json", TestContext.Current.CancellationToken);
+        using var signer = original.GenerateSigner();
+        using var handler = new AccountHandler();
+        using var httpClient = new HttpClient(handler);
+        using var factory = CreateFactory(store, httpClient);
+
+        var context = await factory.CreateClientAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(keyType, context.Signer.Algorithm);
+        Assert.Equal(signer.GetThumbprint(), context.Signer.GetThumbprint());
+        var persisted = await store.LoadAsync<AccountKey>("account_key.json", TestContext.Current.CancellationToken);
+        Assert.NotNull(persisted);
+        Assert.Equal(original.KeyType, persisted.KeyType);
+        Assert.True(original.KeyExport == persisted.KeyExport);
+    }
+
+    [Fact]
     public async Task CreateClientAsync_WhenSavingAccountFails_RetryUsesPersistedKey()
     {
         using var state = new TestStateDirectory();
         var store = new FailingAccountStore(new FileSystemAcmeStateStore(state.Path));
-        using var handler = new AccountHandler();
+        using var handler = new AccountHandler { VerifyEs384Signatures = true };
         using var httpClient = new HttpClient(handler);
         using var factory = CreateFactory(store, httpClient);
 
         await Assert.ThrowsAsync<IOException>(() => factory.CreateClientAsync(TestContext.Current.CancellationToken));
 
-        Assert.True(File.Exists(System.IO.Path.Combine(state.Path, "account_key.json")));
+        var persisted = await store.LoadAsync<AccountKey>("account_key.json", TestContext.Current.CancellationToken);
+        Assert.NotNull(persisted);
+        Assert.Equal("ES384", persisted.KeyType);
+        Assert.Single(handler.RegistrationKeys);
         Assert.False(File.Exists(System.IO.Path.Combine(state.Path, "account.json")));
 
         var context = await factory.CreateClientAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, handler.RegistrationCount);
+        Assert.Equal("ES384", context.Signer.Algorithm);
         Assert.Equal(handler.RegistrationKeys[0], handler.RegistrationKeys[1]);
         Assert.Equal(new Uri("https://acme.example/accounts/1"), context.Account.AccountUrl);
     }
@@ -250,6 +309,36 @@ public sealed class AcmeClientFactoryTests
         }
     }
 
+    private static async Task<byte[]> SignWithExistingAccountAsync(string keyType, string keyExport)
+    {
+        const string accountJson = """
+            {"Kid":"https://acme.example/accounts/42","Payload":{"status":"valid","contact":["mailto:original@example.com"]}}
+            """;
+        var keyJson = JsonSerializer.Serialize(new { KeyType = keyType, KeyExport = keyExport });
+        using var state = new TestStateDirectory();
+        Directory.CreateDirectory(state.Path);
+        var accountPath = Path.Join(state.Path, "account.json");
+        var keyPath = Path.Join(state.Path, "account_key.json");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(accountPath, accountJson, cancellationToken);
+        await File.WriteAllTextAsync(keyPath, keyJson, cancellationToken);
+        var store = new LockRejectingStore(new FileSystemAcmeStateStore(state.Path));
+        using var handler = new AccountHandler();
+        using var httpClient = new HttpClient(handler);
+        using var factory = CreateFactory(store, httpClient);
+
+        var context = await factory.CreateClientAsync(cancellationToken);
+
+        Assert.Equal(0, handler.RegistrationCount);
+        Assert.Equal(new Uri("https://acme.example/accounts/42"), context.Account.AccountUrl);
+        Assert.Equal("mailto:original@example.com", Assert.Single(context.Account.Account.Contact!));
+        Assert.Same(context.Signer, context.Account.Signer);
+        Assert.Equal(keyType, context.Signer.Algorithm);
+        Assert.Equal(accountJson, await File.ReadAllTextAsync(accountPath, cancellationToken));
+        Assert.True(keyJson == await File.ReadAllTextAsync(keyPath, cancellationToken));
+        return context.Signer.SignData("account test"u8);
+    }
+
     private static AcmeClientFactory CreateFactory(IAcmeStateStore store, HttpClient httpClient, Func<AcmeClient>? createClient = null)
     {
         var options = Microsoft.Extensions.Options.Options.Create(new AcmebotOptions
@@ -405,10 +494,34 @@ public sealed class AcmeClientFactoryTests
     private sealed class AccountHandler : HttpMessageHandler
     {
         public bool PauseRegistration { get; init; }
+        public bool VerifyEs384Signatures { get; init; }
         public int RegistrationCount;
         public List<string> RegistrationKeys { get; } = [];
         public TaskCompletionSource Registering { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Proceed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        private static void VerifyEs384Signature(JsonElement message, JsonElement header)
+        {
+            Assert.Equal("ES384", header.GetProperty("alg").GetString());
+            var jwk = header.GetProperty("jwk");
+            Assert.Equal("EC", jwk.GetProperty("kty").GetString());
+            Assert.Equal("P-384", jwk.GetProperty("crv").GetString());
+
+            using var key = ECDsa.Create(new ECParameters
+            {
+                Curve = ECCurve.NamedCurves.nistP384,
+                Q = new ECPoint
+                {
+                    X = Base64Url.DecodeFromChars(jwk.GetProperty("x").GetString()!),
+                    Y = Base64Url.DecodeFromChars(jwk.GetProperty("y").GetString()!)
+                }
+            });
+
+            var signingInput = Encoding.ASCII.GetBytes($"{message.GetProperty("protected").GetString()}.{message.GetProperty("payload").GetString()}");
+            var signature = Base64Url.DecodeFromChars(message.GetProperty("signature").GetString()!);
+            Assert.Equal(96, signature.Length);
+            Assert.True(key.VerifyData(signingInput, signature, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -429,6 +542,11 @@ public sealed class AcmeClientFactoryTests
                     var message = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
                     using (var header = JsonDocument.Parse(Base64Url.DecodeFromChars(message.GetProperty("protected").GetString()!)))
                     {
+                        if (VerifyEs384Signatures)
+                        {
+                            VerifyEs384Signature(message, header.RootElement);
+                        }
+
                         RegistrationKeys.Add(header.RootElement.GetProperty("jwk").GetRawText());
                     }
 

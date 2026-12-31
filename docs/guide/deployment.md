@@ -22,7 +22,7 @@ The Basics step selects the subscription, resource group, region, and resource n
 
 The ACME step configures the directory endpoint, the contact email for the ACME account, and optional external account binding credentials.
 
-Keep the same endpoint after you issue certificates. Scheduled renewal covers only certificates issued through the currently configured endpoint. If you change the endpoint, renew existing certificates manually to move them to the new one.
+For new accounts, choose a CA that [accepts ES384 account signatures](./certificate-authorities#account-key-compatibility). Switching endpoint hosts excludes existing certificates from the previous host from scheduled renewal. Before switching, review [Changing the ACME Endpoint](./certificate-authorities#changing-the-acme-endpoint).
 
 ### DNS Provider
 
