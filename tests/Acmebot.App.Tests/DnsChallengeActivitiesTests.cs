@@ -936,7 +936,7 @@ public sealed class DnsChallengeActivitiesTests
             Contacts = "admin@example.com",
             VaultBaseUrl = "https://vault.example/"
         });
-        return new AcmeClientFactory(options, new ExistingAccountStore(), () => new AcmeClient(httpClient, options.Value.Endpoint));
+        return new AcmeClientFactory(options, new ExistingAccountStore(), new TestLockProvider(), () => new AcmeClient(httpClient, options.Value.Endpoint));
     }
 
     private sealed class LegacyApexProvider : IDnsProvider

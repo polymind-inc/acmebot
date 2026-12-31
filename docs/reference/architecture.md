@@ -68,9 +68,9 @@ Acmebot keeps ACME account state in one of two locations, depending on the envir
 | Without Azure Files content share | Blob storage container `acmebot-state`. |
 | With Azure Files content share | File system under `%HOME%/data/.acmebot/<endpoint-host>/`. |
 
-The v5 deployment template creates the `acmebot-state` container.
+The v5 deployment template creates the `acmebot-state` container. Both configurations require access to this container through `AzureWebJobsStorage` to create lock blobs and manage leases.
 
-When several workers start at the same time, a lock scoped to the endpoint host lets one worker create the ACME account while the others wait and reuse it. This lock has not been verified across hosts on mounted Azure Files.
+When several workers start at the same time, a lock scoped to the endpoint host lets one worker create the ACME account while the others wait and reuse it.
 
 The file system store uses fixed filenames directly under the endpoint directory. Limit write access to this directory, its contents, and its ancestors to trusted principals.
 

@@ -17,7 +17,6 @@ internal sealed class ExistingAccountStore : IAcmeStateStore
         return Task.FromResult((TState?)state);
     }
 
-    public Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }

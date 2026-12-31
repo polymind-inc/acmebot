@@ -54,6 +54,6 @@ Serialize initialization across workers. When a lease is lost, cancel protected
 work before logging. A late renewal response cannot undo a timeout. Observe
 the outstanding request before release and preserve failures from both work
 and cleanup. Exercise both orders of timeout and disposal using controlled
-time and completion signals in [AcmeStateStoreLockTests](../tests/Acmebot.App.Tests/AcmeStateStoreLockTests.cs)
+time and completion signals in [BlobDistributedLockTests](../tests/Acmebot.App.Tests/BlobDistributedLockTests.cs)
 and [AcmeClientFactoryTests](../tests/Acmebot.App.Tests/AcmeClientFactoryTests.cs).
 See [#1343](https://github.com/polymind-inc/acmebot/pull/1343).

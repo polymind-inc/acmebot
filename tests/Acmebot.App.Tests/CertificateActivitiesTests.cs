@@ -162,7 +162,7 @@ public sealed class CertificateActivitiesTests
     });
 
     private static AcmeClientFactory CreateFactory(IOptions<AcmebotOptions> options, HttpClient httpClient)
-        => new(options, new ExistingAccountStore(), () => new AcmeClient(httpClient, options.Value.Endpoint));
+        => new(options, new ExistingAccountStore(), new TestLockProvider(), () => new AcmeClient(httpClient, options.Value.Endpoint));
 
     private static CertificateActivities CreateActivities(AcmeClientFactory factory, CertificateClient client, IOptions<AcmebotOptions> options)
         => new(factory, client, new CertificateOperationService(factory, client), options);

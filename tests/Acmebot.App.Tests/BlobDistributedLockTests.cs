@@ -1,4 +1,4 @@
-﻿using Acmebot.App.Acme;
+﻿using Acmebot.App.Services;
 
 using Azure;
 using Azure.Storage.Blobs.Models;
@@ -11,132 +11,26 @@ using Xunit;
 
 namespace Acmebot.App.Tests;
 
-public sealed class AcmeStateStoreLockTests
+public sealed class BlobDistributedLockTests
 {
-    [Fact]
-    public async Task FileSystemLock_SerializesIndependentStoresAndPreservesState()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), $"acmebot-state-{Guid.NewGuid():N}");
-
-        try
-        {
-            var firstStore = new FileSystemAcmeStateStore(directory);
-            var secondStore = new FileSystemAcmeStateStore(directory);
-            var firstLock = await firstStore.AcquireLockAsync(TestContext.Current.CancellationToken);
-
-            try
-            {
-                var waiting = secondStore.AcquireLockAsync(TestContext.Current.CancellationToken);
-
-                Assert.False(waiting.IsCompleted);
-                await firstStore.SaveAsync(new { Value = "initialized" }, "account.json", firstLock.CancellationToken);
-                await firstLock.DisposeAsync();
-
-                await using var secondLock = await waiting.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-                var state = await secondStore.LoadAsync<System.Text.Json.JsonElement>("account.json", secondLock.CancellationToken);
-
-                Assert.Equal("initialized", state.GetProperty("Value").GetString());
-            }
-            finally
-            {
-                await firstLock.DisposeAsync();
-            }
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task FileSystemLock_WaitCanBeCancelledWithoutReleasingOwner()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), $"acmebot-state-{Guid.NewGuid():N}");
-
-        try
-        {
-            var store = new FileSystemAcmeStateStore(directory);
-            await using var owner = await store.AcquireLockAsync(TestContext.Current.CancellationToken);
-            using var cancellation = new CancellationTokenSource();
-            var waiting = new FileSystemAcmeStateStore(directory).AcquireLockAsync(cancellation.Token);
-
-            await cancellation.CancelAsync();
-
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
-            Assert.False(owner.CancellationToken.IsCancellationRequested);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task FileSystemStore_RequiresKnownStateFileNames()
-    {
-        var directory = Directory.CreateTempSubdirectory("acmebot-state-");
-        try
-        {
-            var store = new FileSystemAcmeStateStore(Path.Join(directory.FullName, "state"));
-            var cancellationToken = TestContext.Current.CancellationToken;
-            var outsidePath = Path.Join(directory.FullName, "account.json");
-            await File.WriteAllTextAsync(outsidePath, "\"outside\"", cancellationToken);
-
-            await Assert.ThrowsAsync<ArgumentException>("path", () => store.LoadAsync<string>(outsidePath, cancellationToken));
-            await Assert.ThrowsAsync<ArgumentException>("path", () => store.TryCreateAsync("new", "nested/account_key.json", cancellationToken));
-            await Assert.ThrowsAsync<ArgumentException>("path", () => store.SaveAsync("updated", "../account.json", cancellationToken));
-            await Assert.ThrowsAsync<ArgumentException>("path", () => store.SaveAsync("updated", "../STATE/account.json", cancellationToken));
-            await Assert.ThrowsAsync<ArgumentException>("path", () => store.SaveAsync("updated", "account.lock", cancellationToken));
-            Assert.Equal("\"outside\"", await File.ReadAllTextAsync(outsidePath, cancellationToken));
-
-            await store.SaveAsync("inside", "account.json", cancellationToken);
-            Assert.Equal("inside", await store.LoadAsync<string>("account.json", cancellationToken));
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task FileSystemStore_WhenSerializationFails_RemovesTemporaryFileAndPreservesState()
-    {
-        var directory = Directory.CreateTempSubdirectory("acmebot-state-");
-        try
-        {
-            var store = new FileSystemAcmeStateStore(directory.FullName);
-            var cancellationToken = TestContext.Current.CancellationToken;
-            await store.SaveAsync("existing", "account.json", cancellationToken);
-
-            await Assert.ThrowsAsync<NotSupportedException>(() => store.SaveAsync(new { Type = typeof(string) }, "account.json", cancellationToken));
-
-            Assert.Equal("existing", await store.LoadAsync<string>("account.json", cancellationToken));
-            Assert.Empty(directory.EnumerateFiles("*.tmp"));
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
-    }
-
     [Fact]
     public async Task BlobLock_RenewsUntilDisposedAndReleasesOnlyOnce()
     {
         var client = new TestLeaseClient();
-        var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
+        var handle = new BlobDistributedLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
 
         try
         {
             await client.Renewed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            Assert.False(stateLock.CancellationToken.IsCancellationRequested);
+            Assert.False(handle.CancellationToken.IsCancellationRequested);
         }
         finally
         {
-            await stateLock.DisposeAsync();
+            await handle.DisposeAsync();
         }
 
         var renewals = client.RenewalCount;
-        await stateLock.DisposeAsync();
+        await handle.DisposeAsync();
 
         Assert.True(renewals > 0);
         Assert.Equal(renewals, client.RenewalCount);
@@ -152,11 +46,11 @@ public sealed class AcmeStateStoreLockTests
         {
             RenewalFailure = timesOut ? new OperationCanceledException("Renewal timed out.") : new RequestFailedException(412, "Lease lost.")
         };
-        await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
 
-        await WaitForCancellationAsync(stateLock.CancellationToken);
+        await WaitForCancellationAsync(handle.CancellationToken);
 
-        Assert.True(stateLock.CancellationToken.IsCancellationRequested);
+        Assert.True(handle.CancellationToken.IsCancellationRequested);
     }
 
     [Fact]
@@ -164,10 +58,10 @@ public sealed class AcmeStateStoreLockTests
     {
         var failure = new AggregateException(new RequestFailedException("Transport failed."), new OperationCanceledException("Renewal timed out."));
         var client = new TestLeaseClient { RenewalFailure = failure, ReleaseFailure = failure };
-        await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
 
-        await WaitForCancellationAsync(stateLock.CancellationToken);
-        await stateLock.DisposeAsync();
+        await WaitForCancellationAsync(handle.CancellationToken);
+        await handle.DisposeAsync();
 
         Assert.Equal(1, client.ReleaseCount);
     }
@@ -189,11 +83,11 @@ public sealed class AcmeStateStoreLockTests
                 }
             }
         };
-        await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
-        var operationToken = stateLock.CancellationToken;
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
+        var operationToken = handle.CancellationToken;
 
         await client.Renewed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        await stateLock.DisposeAsync();
+        await handle.DisposeAsync();
 
         Assert.False(operationToken.IsCancellationRequested);
         Assert.Equal(1, client.ReleaseCount);
@@ -204,10 +98,10 @@ public sealed class AcmeStateStoreLockTests
     {
         var failure = new AggregateException(new RequestFailedException("Transport failed."), new InvalidOperationException("Unexpected renewal failure."));
         var client = new TestLeaseClient { RenewalFailure = failure };
-        await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
 
-        await WaitForCancellationAsync(stateLock.CancellationToken);
-        var error = await Assert.ThrowsAsync<AggregateException>(() => stateLock.DisposeAsync().AsTask());
+        await WaitForCancellationAsync(handle.CancellationToken);
+        var error = await Assert.ThrowsAsync<AggregateException>(() => handle.DisposeAsync().AsTask());
 
         Assert.Same(failure, error);
         Assert.Equal(1, client.ReleaseCount);
@@ -245,9 +139,9 @@ public sealed class AcmeStateStoreLockTests
                 }
             }
         };
-        await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken,
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, TestContext.Current.CancellationToken,
             renewalInterval: TimeSpan.FromMilliseconds(10), timeProvider: timeProvider);
-        var operationToken = stateLock.CancellationToken;
+        var operationToken = handle.CancellationToken;
         Task disposal;
 
         try
@@ -256,7 +150,7 @@ public sealed class AcmeStateStoreLockTests
 
             if (disposalFirst)
             {
-                disposal = stateLock.DisposeAsync().AsTask();
+                disposal = handle.DisposeAsync().AsTask();
                 await cancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
                 timeProvider.ExpireRenewal();
             }
@@ -264,7 +158,7 @@ public sealed class AcmeStateStoreLockTests
             {
                 timeProvider.ExpireRenewal();
                 await cancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-                disposal = stateLock.DisposeAsync().AsTask();
+                disposal = handle.DisposeAsync().AsTask();
             }
         }
         finally
@@ -284,13 +178,13 @@ public sealed class AcmeStateStoreLockTests
         var timeProvider = new RenewalTimeProvider();
         var client = new TestLeaseClient { OnRenewal = token => Task.Delay(Timeout.InfiniteTimeSpan, token) };
         var testCancellation = TestContext.Current.CancellationToken;
-        await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, testCancellation,
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, testCancellation,
             renewalInterval: TimeSpan.FromMilliseconds(10), timeProvider: timeProvider);
-        var operationToken = stateLock.CancellationToken;
+        var operationToken = handle.CancellationToken;
 
         await client.Renewed.Task.WaitAsync(TimeSpan.FromSeconds(5), testCancellation);
         timeProvider.AdvanceToRenewalDeadline();
-        await stateLock.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), testCancellation);
+        await handle.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), testCancellation);
 
         Assert.True(operationToken.IsCancellationRequested);
         Assert.Equal(1, client.ReleaseCount);
@@ -307,9 +201,9 @@ public sealed class AcmeStateStoreLockTests
         var callbackFailure = new RequestFailedException("Unexpected failure from an operation cancellation callback.");
         var client = new TestLeaseClient { OnRenewal = _ => allowResponse.Task };
         var testCancellation = TestContext.Current.CancellationToken;
-        await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, testCancellation,
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, testCancellation,
             renewalInterval: TimeSpan.FromMilliseconds(10), timeProvider: timeProvider);
-        var operationToken = stateLock.CancellationToken;
+        var operationToken = handle.CancellationToken;
         using var registration = operationToken.Register(() =>
         {
             operationStopped.TrySetResult();
@@ -326,7 +220,7 @@ public sealed class AcmeStateStoreLockTests
             timeProvider.ExpireRenewal();
 
             await operationStopped.Task.WaitAsync(TimeSpan.FromSeconds(5), testCancellation);
-            disposal = stateLock.DisposeAsync().AsTask();
+            disposal = handle.DisposeAsync().AsTask();
             Assert.False(disposal.IsCompleted);
             Assert.Equal(0, client.ReleaseCount);
         }
@@ -377,9 +271,9 @@ public sealed class AcmeStateStoreLockTests
             logged.TrySetResult();
             throw loggerFailure;
         });
-        await using var stateLock = new BlobAcmeStateStoreLock(client, logger, testCancellation,
+        await using var handle = new BlobDistributedLock(client, logger, testCancellation,
             renewalInterval: TimeSpan.FromMilliseconds(10), timeProvider: timeProvider);
-        var operationToken = stateLock.CancellationToken;
+        var operationToken = handle.CancellationToken;
         using var operationRegistration = operationToken.Register(() =>
         {
             if (cleanupFails)
@@ -394,7 +288,7 @@ public sealed class AcmeStateStoreLockTests
             await client.Renewed.Task.WaitAsync(TimeSpan.FromSeconds(5), testCancellation);
             timeProvider.ExpireRenewal();
             await logged.Task.WaitAsync(TimeSpan.FromSeconds(5), testCancellation);
-            disposal = stateLock.DisposeAsync().AsTask();
+            disposal = handle.DisposeAsync().AsTask();
 
             await requestCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), testCancellation);
             Assert.True(operationToken.IsCancellationRequested);
@@ -439,12 +333,12 @@ public sealed class AcmeStateStoreLockTests
             }
         });
         var client = new TestLeaseClient { RenewalFailure = new RequestFailedException(412, "Lease lost.") };
-        await using var stateLock = new BlobAcmeStateStoreLock(client, logger, testCancellation, TimeSpan.FromMilliseconds(10));
+        await using var handle = new BlobDistributedLock(client, logger, testCancellation, TimeSpan.FromMilliseconds(10));
 
         try
         {
             await loggingStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), testCancellation);
-            Assert.True(stateLock.CancellationToken.IsCancellationRequested);
+            Assert.True(handle.CancellationToken.IsCancellationRequested);
         }
         finally
         {
@@ -457,10 +351,10 @@ public sealed class AcmeStateStoreLockTests
     {
         var failure = new InvalidOperationException("Unexpected renewal failure.");
         var client = new TestLeaseClient { RenewalFailure = failure };
-        await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
 
-        await WaitForCancellationAsync(stateLock.CancellationToken);
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => stateLock.DisposeAsync().AsTask());
+        await WaitForCancellationAsync(handle.CancellationToken);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => handle.DisposeAsync().AsTask());
 
         Assert.Same(failure, error);
         Assert.Equal(1, client.ReleaseCount);
@@ -484,9 +378,9 @@ public sealed class AcmeStateStoreLockTests
             RenewalGate = allowRenewal.Task,
             ReleaseFailure = releaseFails ? releaseFailure : null
         };
-        await using var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, TimeSpan.FromMilliseconds(10));
         var callbackInvoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var registration = stateLock.CancellationToken.Register(() =>
+        using var registration = handle.CancellationToken.Register(() =>
         {
             callbackInvoked.TrySetResult();
             throw callbackFailure;
@@ -494,7 +388,7 @@ public sealed class AcmeStateStoreLockTests
         allowRenewal.SetResult();
 
         await callbackInvoked.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        var error = await Assert.ThrowsAsync<AggregateException>(() => stateLock.DisposeAsync().AsTask());
+        var error = await Assert.ThrowsAsync<AggregateException>(() => handle.DisposeAsync().AsTask());
 
         var failures = error.Flatten().InnerExceptions;
         var expectedFailures = new List<Exception> { callbackFailure };
@@ -518,11 +412,11 @@ public sealed class AcmeStateStoreLockTests
     {
         var client = new TestLeaseClient();
         using var cancellation = new CancellationTokenSource();
-        var stateLock = new BlobAcmeStateStoreLock(client, NullLogger.Instance, cancellation.Token);
+        var handle = new BlobDistributedLock(client, NullLogger.Instance, cancellation.Token);
 
         await cancellation.CancelAsync();
-        Assert.True(stateLock.CancellationToken.IsCancellationRequested);
-        await stateLock.DisposeAsync();
+        Assert.True(handle.CancellationToken.IsCancellationRequested);
+        await handle.DisposeAsync();
 
         Assert.Equal(1, client.ReleaseCount);
     }

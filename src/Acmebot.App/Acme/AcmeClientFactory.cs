@@ -2,12 +2,13 @@
 using Acmebot.Acme.Models;
 using Acmebot.App.Infrastructure;
 using Acmebot.App.Options;
+using Acmebot.App.Services;
 
 using Microsoft.Extensions.Options;
 
 namespace Acmebot.App.Acme;
 
-public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeStateStore stateStore) : IDisposable
+public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeStateStore stateStore, IDistributedLockProvider lockProvider) : IDisposable
 {
     private readonly AcmebotOptions _options = options.Value;
     private readonly Func<AcmeClient> _createClient = () => new AcmeClient(
@@ -17,8 +18,8 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
     private AcmeClientContext? _clientContext;
     private bool _disposed;
 
-    internal AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeStateStore stateStore, Func<AcmeClient> createClient)
-        : this(options, stateStore) => _createClient = createClient;
+    internal AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeStateStore stateStore, IDistributedLockProvider lockProvider, Func<AcmeClient> createClient)
+        : this(options, stateStore, lockProvider) => _createClient = createClient;
 
     public async Task<AcmeClientContext> CreateClientAsync(CancellationToken cancellationToken = default)
     {
@@ -66,7 +67,7 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
             CancellationToken stateCancellationToken;
 
             var stateLock = account is null || accountKey is null
-                ? await stateStore.AcquireLockAsync(cancellationToken)
+                ? await lockProvider.AcquireAsync(LockNames.Account(_options.Endpoint), cancellationToken)
                 : null;
             Exception? initializationFailure = null;
 

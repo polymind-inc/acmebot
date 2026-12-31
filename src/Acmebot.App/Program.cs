@@ -130,14 +130,16 @@ builder.Services.AddSingleton(provider =>
     return new BlobContainerClient(new Uri(new Uri(blobServiceUri.TrimEnd('/') + "/"), acmeStateContainerName), credential);
 });
 
-builder.Services.AddSingleton<BlobAcmeStateStore>();
-builder.Services.AddSingleton<FileSystemAcmeStateStore>();
-builder.Services.AddSingleton<IAcmeStateStore>(provider =>
+if (HasAzureFilesContentShare(builder.Configuration))
 {
-    var configuration = provider.GetRequiredService<IConfiguration>();
+    builder.Services.AddSingleton<IAcmeStateStore, FileSystemAcmeStateStore>();
+}
+else
+{
+    builder.Services.AddSingleton<IAcmeStateStore, BlobAcmeStateStore>();
+}
 
-    return HasAzureFilesContentShare(configuration) ? provider.GetRequiredService<FileSystemAcmeStateStore>() : provider.GetRequiredService<BlobAcmeStateStore>();
-});
+builder.Services.AddSingleton<IDistributedLockProvider, BlobDistributedLockProvider>();
 builder.Services.AddSingleton<AcmeClientFactory>();
 
 // Add Webhook invoker

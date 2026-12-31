@@ -6,6 +6,7 @@ using System.Text.Json;
 using Acmebot.Acme;
 using Acmebot.App.Acme;
 using Acmebot.App.Options;
+using Acmebot.App.Services;
 
 using Xunit;
 
@@ -19,8 +20,9 @@ public sealed class AcmeClientFactoryTests
         using var state = new TestStateDirectory();
         using var handler = new AccountHandler { PauseRegistration = true };
         using var httpClient = new HttpClient(handler);
-        using var firstFactory = CreateFactory(new FileSystemAcmeStateStore(state.Path), httpClient);
-        using var secondFactory = CreateFactory(new FileSystemAcmeStateStore(state.Path), httpClient);
+        var locks = new TestLockProvider();
+        using var firstFactory = CreateFactory(new FileSystemAcmeStateStore(state.Path), httpClient, locks);
+        using var secondFactory = CreateFactory(new FileSystemAcmeStateStore(state.Path), httpClient, locks);
         var first = firstFactory.CreateClientAsync(TestContext.Current.CancellationToken);
 
         try
@@ -56,7 +58,7 @@ public sealed class AcmeClientFactoryTests
         using var httpClient = new HttpClient(handler);
         using var firstFactory = CreateFactory(store, httpClient);
         var first = await firstFactory.CreateClientAsync(TestContext.Current.CancellationToken);
-        using var secondFactory = CreateFactory(new LockRejectingStore(store), httpClient);
+        using var secondFactory = CreateFactory(store, httpClient, new TestLockProvider(() => Assert.Fail("Unexpected initialization lock.")));
 
         var second = await secondFactory.CreateClientAsync(TestContext.Current.CancellationToken);
 
@@ -96,9 +98,10 @@ public sealed class AcmeClientFactoryTests
         using var firstClient = new AcmeClient(httpClient, new Uri("https://acme.example/directory"));
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var failure = new IOException("Could not dispose the account lock.");
-        var store = new LockDisposalStore(new FileSystemAcmeStateStore(state.Path), cancels ? cancellation.Cancel : () => throw failure);
+        var store = new FileSystemAcmeStateStore(state.Path);
+        var locks = new TestLockProvider(onDispose: cancels ? cancellation.Cancel : () => throw failure);
         var clientCount = 0;
-        using var factory = CreateFactory(store, httpClient, () => ++clientCount == 1
+        using var factory = CreateFactory(store, httpClient, locks, () => ++clientCount == 1
             ? firstClient
             : new AcmeClient(httpClient, new Uri("https://acme.example/directory")));
 
@@ -128,8 +131,9 @@ public sealed class AcmeClientFactoryTests
         using var httpClient = new HttpClient(handler);
         using var client = new AcmeClient(httpClient, new Uri("https://acme.example/directory"));
         var disposalFailure = new InvalidOperationException("Could not dispose the account lock.");
-        var store = new LockDisposalStore(new FailingAccountStore(new FileSystemAcmeStateStore(state.Path)), () => throw disposalFailure);
-        using var factory = CreateFactory(store, httpClient, () => client);
+        var store = new FailingAccountStore(new FileSystemAcmeStateStore(state.Path));
+        var locks = new TestLockProvider(onDispose: () => throw disposalFailure);
+        using var factory = CreateFactory(store, httpClient, locks, () => client);
         var cancellationToken = TestContext.Current.CancellationToken;
 
         var error = await Assert.ThrowsAsync<AggregateException>(() => factory.CreateClientAsync(cancellationToken));
@@ -144,11 +148,11 @@ public sealed class AcmeClientFactoryTests
     public async Task CreateClientAsync_WhenWaitingIsCancelled_LeavesOwnerStateUsable()
     {
         using var state = new TestStateDirectory();
-        var store = new FileSystemAcmeStateStore(state.Path);
-        var owner = await store.AcquireLockAsync(TestContext.Current.CancellationToken);
+        var locks = new TestLockProvider();
+        var owner = await locks.AcquireAsync(LockNames.Account(new Uri("https://acme.example/directory")), TestContext.Current.CancellationToken);
         using var handler = new AccountHandler();
         using var httpClient = new HttpClient(handler);
-        using var factory = CreateFactory(new FileSystemAcmeStateStore(state.Path), httpClient);
+        using var factory = CreateFactory(new FileSystemAcmeStateStore(state.Path), httpClient, locks);
         using var cancellation = new CancellationTokenSource();
 
         try
@@ -174,10 +178,10 @@ public sealed class AcmeClientFactoryTests
     {
         using var state = new TestStateDirectory();
         using var lostLock = new CancellationTokenSource();
-        var store = new CancellingStore(new FileSystemAcmeStateStore(state.Path), lostLock.Token);
+        var store = new FileSystemAcmeStateStore(state.Path);
         using var handler = new AccountHandler { PauseRegistration = true };
         using var httpClient = new HttpClient(handler);
-        using var factory = CreateFactory(store, httpClient);
+        using var factory = CreateFactory(store, httpClient, new TestLockProvider(lockLost: lostLock.Token));
         var initializing = factory.CreateClientAsync(TestContext.Current.CancellationToken);
 
         await handler.Registering.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
@@ -202,8 +206,9 @@ public sealed class AcmeClientFactoryTests
         var pausedStore = new PausedKeyStore(store);
         using var handler = new AccountHandler();
         using var httpClient = new HttpClient(handler);
-        using var expiredFactory = CreateFactory(pausedStore, httpClient);
-        using var winningFactory = CreateFactory(store, httpClient);
+        var locks = new TestLockProvider();
+        using var expiredFactory = CreateFactory(pausedStore, httpClient, locks);
+        using var winningFactory = CreateFactory(store, httpClient, locks);
         var initializing = expiredFactory.CreateClientAsync(TestContext.Current.CancellationToken);
 
         try
@@ -211,7 +216,7 @@ public sealed class AcmeClientFactoryTests
             await pausedStore.KeyWritePending.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
             // Model expiration before the old worker's renewal loop detects the lost lock.
-            var expiredLock = Assert.IsAssignableFrom<IAcmeStateStoreLock>(pausedStore.StateLock);
+            var expiredLock = Assert.IsAssignableFrom<IDistributedLock>(locks.Current);
             await expiredLock.DisposeAsync();
             Assert.False(expiredLock.CancellationToken.IsCancellationRequested);
 
@@ -250,7 +255,7 @@ public sealed class AcmeClientFactoryTests
         }
     }
 
-    private static AcmeClientFactory CreateFactory(IAcmeStateStore store, HttpClient httpClient, Func<AcmeClient>? createClient = null)
+    private static AcmeClientFactory CreateFactory(IAcmeStateStore store, HttpClient httpClient, IDistributedLockProvider? locks = null, Func<AcmeClient>? createClient = null)
     {
         var options = Microsoft.Extensions.Options.Options.Create(new AcmebotOptions
         {
@@ -259,7 +264,7 @@ public sealed class AcmeClientFactoryTests
             VaultBaseUrl = "https://vault.example/"
         });
 
-        return new AcmeClientFactory(options, store, createClient ?? (() => new AcmeClient(httpClient, options.Value.Endpoint)));
+        return new AcmeClientFactory(options, store, locks ?? new TestLockProvider(), createClient ?? (() => new AcmeClient(httpClient, options.Value.Endpoint)));
     }
 
     private sealed class TestStateDirectory : IDisposable
@@ -279,8 +284,6 @@ public sealed class AcmeClientFactoryTests
     {
         private bool _failSave = true;
 
-        public Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default) => inner.AcquireLockAsync(cancellationToken);
-
         public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default) => inner.LoadAsync<TState>(path, cancellationToken);
 
         public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => inner.TryCreateAsync(value, path, cancellationToken);
@@ -297,85 +300,10 @@ public sealed class AcmeClientFactoryTests
         }
     }
 
-    private sealed class LockRejectingStore(IAcmeStateStore inner) : IAcmeStateStore
-    {
-        public Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("Complete account state must not acquire a lock.");
-
-        public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default) => inner.LoadAsync<TState>(path, cancellationToken);
-
-        public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => inner.TryCreateAsync(value, path, cancellationToken);
-
-        public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => inner.SaveAsync(value, path, cancellationToken);
-    }
-
-    private sealed class LockDisposalStore(IAcmeStateStore inner, Action onDispose) : IAcmeStateStore
-    {
-        public async Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default)
-            => new NotifyingLock(await inner.AcquireLockAsync(cancellationToken), onDispose);
-
-        public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default) => inner.LoadAsync<TState>(path, cancellationToken);
-
-        public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => inner.TryCreateAsync(value, path, cancellationToken);
-
-        public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => inner.SaveAsync(value, path, cancellationToken);
-
-        private sealed class NotifyingLock(IAcmeStateStoreLock inner, Action onDispose) : IAcmeStateStoreLock
-        {
-            private readonly CancellationTokenSource _cancellation = CancellationTokenSource.CreateLinkedTokenSource(inner.CancellationToken);
-
-            public CancellationToken CancellationToken => _cancellation.Token;
-
-            public async ValueTask DisposeAsync()
-            {
-                // Match the Blob lock, disconnecting its token before the caller cancels.
-                _cancellation.Dispose();
-                await inner.DisposeAsync();
-                onDispose();
-            }
-        }
-    }
-
-    private sealed class CancellingStore(IAcmeStateStore inner, CancellationToken lockLost) : IAcmeStateStore
-    {
-        public async Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default)
-        {
-            var stateLock = await inner.AcquireLockAsync(cancellationToken);
-
-            return new CancellingLock(stateLock, lockLost);
-        }
-
-        public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default) => inner.LoadAsync<TState>(path, cancellationToken);
-
-        public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => inner.TryCreateAsync(value, path, cancellationToken);
-
-        public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => inner.SaveAsync(value, path, cancellationToken);
-
-        private sealed class CancellingLock(IAcmeStateStoreLock inner, CancellationToken lockLost) : IAcmeStateStoreLock
-        {
-            private readonly CancellationTokenSource _cancellation = CancellationTokenSource.CreateLinkedTokenSource(inner.CancellationToken, lockLost);
-
-            public CancellationToken CancellationToken => _cancellation.Token;
-
-            public async ValueTask DisposeAsync()
-            {
-                await inner.DisposeAsync();
-                _cancellation.Dispose();
-            }
-        }
-    }
-
     private sealed class PausedKeyStore(IAcmeStateStore inner) : IAcmeStateStore
     {
-        public IAcmeStateStoreLock? StateLock { get; private set; }
         public TaskCompletionSource KeyWritePending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public async Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default)
-        {
-            StateLock = await inner.AcquireLockAsync(cancellationToken);
-
-            return StateLock;
-        }
 
         public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default) => inner.LoadAsync<TState>(path, cancellationToken);
 

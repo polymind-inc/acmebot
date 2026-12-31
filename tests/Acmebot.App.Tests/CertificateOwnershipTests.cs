@@ -215,10 +215,10 @@ public sealed class CertificateOwnershipTests
         => new(new HttpContextAccessor { HttpContext = context }, new AppRoleService(s_options), CreateOperationService(state), s_options, NullLogger<RevokeCertificate>.Instance);
 
     private static CertificateOperationService CreateOperationService(CertificateState state)
-        => new(new AcmeClientFactory(s_options, new ThrowingStateStore()), new FakeCertificateClient(state == CertificateState.Missing ? null : CreateCertificate(state)));
+        => new(new AcmeClientFactory(s_options, new ThrowingStateStore(), new TestLockProvider()), new FakeCertificateClient(state == CertificateState.Missing ? null : CreateCertificate(state)));
 
     private static AcmeOrderActivities CreateOrderActivities(CertificateClient client)
-        => new(new AcmeClientFactory(s_options, new ThrowingStateStore()), client, s_options, NullLogger<AcmeOrderActivities>.Instance);
+        => new(new AcmeClientFactory(s_options, new ThrowingStateStore(), new TestLockProvider()), client, s_options, NullLogger<AcmeOrderActivities>.Instance);
 
     private static DefaultHttpContext CreateHttpContext(string? replaceExisting = null)
     {
@@ -307,7 +307,6 @@ public sealed class CertificateOwnershipTests
 
     private sealed class ThrowingStateStore : IAcmeStateStore
     {
-        public Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default) => throw new ReachedOperationException();
         public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default) => throw new ReachedOperationException();
         public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => throw new ReachedOperationException();
         public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => throw new ReachedOperationException();

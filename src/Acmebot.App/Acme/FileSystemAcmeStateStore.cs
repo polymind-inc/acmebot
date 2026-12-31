@@ -30,28 +30,6 @@ internal sealed partial class FileSystemAcmeStateStore : IAcmeStateStore
         WriteIndented = true
     };
 
-    public async Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default)
-    {
-        Directory.CreateDirectory(_stateDirectory);
-        var lockPath = Path.Join(_stateDirectory, "account.lock");
-
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            try
-            {
-                var stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-
-                return new FileSystemAcmeStateStoreLock(stream, cancellationToken);
-            }
-            catch (IOException ex) when ((ex.HResult & 0xffff) is 11 or 32 or 33)
-            {
-                await Task.Delay(Random.Shared.Next(250, 750), cancellationToken);
-            }
-        }
-    }
-
     public async Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
     {
         var fullPath = ResolveStateFullPath(path);
@@ -136,11 +114,4 @@ internal sealed partial class FileSystemAcmeStateStore : IAcmeStateStore
 
     [LoggerMessage(LogLevel.Warning, "Could not remove the temporary ACME state file {Path}.")]
     private static partial void LogTemporaryFileCleanupFailed(ILogger logger, Exception exception, string path);
-
-    private sealed class FileSystemAcmeStateStoreLock(FileStream stream, CancellationToken cancellationToken) : IAcmeStateStoreLock
-    {
-        public CancellationToken CancellationToken => cancellationToken;
-
-        public ValueTask DisposeAsync() => stream.DisposeAsync();
-    }
 }

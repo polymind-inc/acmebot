@@ -74,7 +74,7 @@ public sealed class CertificateMergeTests
             Endpoint = endpoint,
             VaultBaseUrl = "https://vault.example/"
         });
-        using var factory = new AcmeClientFactory(options, new ExistingAccountStore(), () => new AcmeClient(httpClient, endpoint));
+        using var factory = new AcmeClientFactory(options, new ExistingAccountStore(), new TestLockProvider(), () => new AcmeClient(httpClient, endpoint));
         var activities = new AcmeOrderActivities(factory, vaultClient, options, NullLogger<AcmeOrderActivities>.Instance);
         policy.UsePrevalidatedAuthorization = requestedMode ?? savedMode;
         policy.DnsProviderName = requestedProvider;
