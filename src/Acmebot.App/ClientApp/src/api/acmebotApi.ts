@@ -91,7 +91,19 @@ export async function getAccount(): Promise<AccountInfo> {
     return getMockAccount();
   }
 
-  return requestJson<AccountInfo>('/api/account');
+  return requestJson<AccountInfo>('/api/account', { cache: 'no-store' });
+}
+
+export async function rolloverAccountKey(): Promise<void> {
+  if (useMockApi) {
+    const { rolloverMockAccount } = await import('./mockData');
+    return rolloverMockAccount();
+  }
+
+  await request('/api/account/rollover', {
+    method: 'POST',
+    headers: { 'X-Acmebot-Confirm': 'ES384' },
+  });
 }
 
 export async function getConfiguration(): Promise<ConfigurationInfo> {

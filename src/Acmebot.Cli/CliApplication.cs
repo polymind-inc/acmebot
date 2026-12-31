@@ -106,6 +106,27 @@ internal static class CliApplication
             throw new CliException("Missing account subcommand.");
         }
 
+        if (string.Equals(commandLine.Arguments[1], "rollover", StringComparison.OrdinalIgnoreCase))
+        {
+            EnsureNoExtraArguments(commandLine, 2);
+            if (!commandLine.GetFlag("confirm"))
+            {
+                throw new CliException("Wait for active orders to finish and review DNS-PERSIST-01 bindings. Pass --confirm to switch the existing account to P-384.");
+            }
+
+            await client.RolloverAccountKeyAsync(cancellationToken);
+            if (options.OutputFormat == OutputFormat.Json)
+            {
+                await OutputFormatter.WriteJsonAsync(output, new { signingAlgorithm = "ES384" }, cancellationToken);
+            }
+            else
+            {
+                await output.WriteLineAsync("The ACME account now uses ES384 (P-384). The account URL is unchanged.");
+            }
+
+            return ExitCodes.Success;
+        }
+
         if (!string.Equals(commandLine.Arguments[1], "show", StringComparison.OrdinalIgnoreCase))
         {
             throw new CliException($"Unknown account subcommand '{commandLine.Arguments[1]}'.");
@@ -116,7 +137,9 @@ internal static class CliApplication
         var account = await client.GetAccountAsync(cancellationToken);
         if (account.SigningAlgorithm == "ES256")
         {
-            await error.WriteLineAsync("Warning: The ACME account uses ES256 (P-256). Ask your CA how to switch to ES384 (P-384). Keep your existing account key.");
+            await error.WriteLineAsync(account.KeyChangeSupported == true
+                ? "Warning: The ACME account uses ES256 (P-256). An administrator can use 'acmebot account rollover' to switch to ES384."
+                : "Warning: The ACME account uses ES256 (P-256). Ask your CA how to switch to ES384 (P-384). Keep your existing account key.");
         }
 
         await OutputFormatter.WriteAccountAsync(output, account, options.OutputFormat, cancellationToken);

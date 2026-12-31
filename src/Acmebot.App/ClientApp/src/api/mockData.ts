@@ -41,6 +41,8 @@ const day = 86_400_000;
 const mockAccount: AccountInfo = {
   directoryUrl: 'https://acme-v02.api.letsencrypt.org/directory',
   signingAlgorithm: 'ES256',
+  keyChangeSupported: true,
+  canRollover: true,
   caaIdentities: ['letsencrypt.org'],
   dnsPersist01: {
     preProvisioningMetadataAvailable: false,
@@ -256,6 +258,11 @@ const mockRenewalSchedules: Record<string, Partial<CertificateRenewalItem>> = {
     lastCheckedAt: dateBefore(0.1),
   },
 };
+
+export async function rolloverMockAccount(): Promise<void> {
+  await delay(500);
+  mockAccount.signingAlgorithm = 'ES384';
+}
 
 export async function getMockAccount(): Promise<AccountInfo> {
   await delay(250);

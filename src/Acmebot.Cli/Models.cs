@@ -7,6 +7,12 @@ internal sealed class AccountItem
     [JsonPropertyName("directoryUrl")]
     public required Uri DirectoryUrl { get; set; }
 
+    [JsonPropertyName("keyChangeSupported")]
+    public bool? KeyChangeSupported { get; set; }
+
+    [JsonPropertyName("canRollover")]
+    public bool? CanRollover { get; set; }
+
     [JsonPropertyName("signingAlgorithm")]
     public string? SigningAlgorithm { get; set; }
 

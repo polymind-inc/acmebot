@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { AlertTriangle, BadgeCheck, CircleSlash, ExternalLink, Info, PowerOff, Settings, Shield, ShieldAlert, ShieldCheck, UserRound, X } from 'lucide-vue-next';
 
-import { formatApiError, getAccount, getCertificateRenewals, getCertificates, getConfiguration, getDnsZones, isUnmanagedCertificateConflict, issueCertificate, renewCertificate, revokeCertificate, updateCertificatePolicy } from '@/api/acmebotApi';
+import { formatApiError, getAccount, getCertificateRenewals, getCertificates, getConfiguration, getDnsZones, isUnmanagedCertificateConflict, issueCertificate, renewCertificate, revokeCertificate, rolloverAccountKey, updateCertificatePolicy } from '@/api/acmebotApi';
 import { getLatestRelease } from '@/api/releases';
 import type { AccountInfo, CertificateItem, CertificateKeyPolicy, CertificatePolicyItem, CertificateRenewalItem, ConfigurationInfo, DnsZoneGroup, ReleaseInfo } from '@/api/types';
 import AccountDrawer from '@/components/AccountDrawer.vue';
@@ -164,9 +164,7 @@ function dismissToast(id: number): void {
 async function openAccountDrawer(): Promise<void> {
   accountDrawerOpen.value = true;
 
-  if (!accountInfo.value) {
-    await loadAccount();
-  }
+  await loadAccount();
 }
 
 async function openConfigurationDrawer(): Promise<void> {
@@ -192,6 +190,25 @@ async function loadConfiguration(): Promise<void> {
   }
 }
 
+async function rolloverAccount(): Promise<void> {
+  if (accountState.loading || !accountInfo.value?.canRollover || !accountInfo.value.keyChangeSupported) {
+    return;
+  }
+
+  accountState.loading = true;
+  accountState.error = '';
+  try {
+    await rolloverAccountKey();
+    accountInfo.value = { ...accountInfo.value, signingAlgorithm: 'ES384' };
+    pushToast('success', 'Account key updated', 'The account now uses ES384 (P-384).');
+  } catch (error) {
+    accountState.error = formatApiError(error);
+    pushToast('error', 'Could not confirm account key rollover', accountState.error);
+  } finally {
+    accountState.loading = false;
+  }
+}
+
 async function loadAccount(): Promise<void> {
   if (accountState.loading) {
     return;
@@ -201,6 +218,7 @@ async function loadAccount(): Promise<void> {
   accountState.error = '';
 
   try {
+    accountInfo.value = null;
     accountInfo.value = await getAccount();
   } catch (error) {
     accountState.error = formatApiError(error);
@@ -578,6 +596,7 @@ async function confirmRevokeCertificate(): Promise<void> {
       @close="accountDrawerOpen = false"
       @copy="handleCopy"
       @retry="loadAccount"
+      @rollover="rolloverAccount"
     />
 
     <ConfigurationDrawer

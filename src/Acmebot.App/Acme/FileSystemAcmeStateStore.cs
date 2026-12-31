@@ -61,7 +61,8 @@ internal sealed partial class FileSystemAcmeStateStore : IAcmeStateStore
             return default;
         }
 
-        await using var stream = File.OpenRead(fullPath);
+        // Allow atomic replacement while a different worker finishes reading the old key.
+        await using var stream = File.Open(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
 
         return await JsonSerializer.DeserializeAsync<TState>(stream, s_jsonSerializerOptions, cancellationToken);
     }
@@ -126,9 +127,9 @@ internal sealed partial class FileSystemAcmeStateStore : IAcmeStateStore
 
     private string ResolveStateFullPath(string path)
     {
-        if (path is not ("account.json" or "account_key.json"))
+        if (path is not ("account.json" or "account_key.json" or "account_key_rollover.json"))
         {
-            throw new ArgumentException("The state file must be account.json or account_key.json.", nameof(path));
+            throw new ArgumentException("Unknown ACME account state file.", nameof(path));
         }
 
         return Path.Join(_stateDirectory, path);

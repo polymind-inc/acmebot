@@ -140,7 +140,18 @@ On a deployment with no ACME account, the first successful call registers one an
 
 The account URL is not included in table or JSON output.
 
-`account show` reports the account signing algorithm and warns for ES256. Older servers that omit `signingAlgorithm` show **Unknown**. Coordinate a move to ES384 with your CA and retain the saved account key.
+`account show` reports the signing algorithm, CA key change support and your rollover permission. Older servers may show **Unknown**.
+
+### `account rollover`
+
+Switch an existing ACME account to P-384 (ES384) while keeping its account URL. Requires `Acmebot.ManageAccount` even when certificate roles are optional. Review [rollover precautions and recovery](/guide/dashboard#account-key-rollover) before confirming.
+
+```sh
+acmebot account rollover --confirm
+acmebot account show
+```
+
+Without `--confirm`, the CLI returns a usage error before sending the request. With `--json`, success prints `{"signingAlgorithm":"ES384"}`. Retry the same command after an interruption. An ES384 account keeps its existing key.
 
 ### `certificate list`
 

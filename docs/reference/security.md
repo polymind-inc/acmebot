@@ -34,6 +34,9 @@ Then assign these roles in the application registration:
 | --- | --- |
 | `Acmebot.IssueCertificate` | Issue and manually renew certificates. |
 | `Acmebot.RevokeCertificate` | Revoke certificates. |
+| `Acmebot.ManageAccount` | Switch the shared ACME account key to P-384. |
+
+Account key rollover always requires `Acmebot.ManageAccount`, even with `Acmebot__RequireAppRoles=false`. Define that role in the App Service Authentication application registration and grant it only to account administrators. Certificate roles alone do not grant rollover access.
 
 Listing certificates and DNS zones still requires authentication.
 

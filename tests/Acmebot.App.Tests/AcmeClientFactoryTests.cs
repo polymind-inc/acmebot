@@ -351,6 +351,110 @@ public sealed class AcmeClientFactoryTests
         return new AcmeClientFactory(options, store, createClient ?? (() => new AcmeClient(httpClient, options.Value.Endpoint)));
     }
 
+    private static async Task<FileSystemAcmeStateStore> CreateLegacyStoreAsync(TestStateDirectory state)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var store = new FileSystemAcmeStateStore(state.Path);
+        using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        await store.SaveAsync(new AccountKey { KeyType = "ES256", KeyExport = ec.ExportPkcs8PrivateKeyPem() }, "account_key.json", token);
+        await File.WriteAllTextAsync(Path.Join(state.Path, "account.json"),
+            """{"Kid":"https://acme.example/accounts/1","Payload":{"status":"valid"}}""", token);
+        return store;
+    }
+
+    [Fact]
+    public async Task Rollover_ConcurrentWorkersChangeOnceAndRefreshCachedSigners()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        using var handler = new AccountHandler { SupportsRollover = true };
+        using var http = new HttpClient(handler);
+        using var first = CreateFactory(store, http);
+        using var second = CreateFactory(new FileSystemAcmeStateStore(state.Path), http);
+        var before = await second.CreateClientAsync(token);
+        Assert.Equal("ES256", before.Signer.Algorithm);
+
+        await Task.WhenAll(first.RolloverAsync(token), second.RolloverAsync(token));
+
+        Assert.Equal(1, handler.Changes);
+        Assert.Equal(0, handler.RegistrationCount);
+        var updated = await second.CreateClientAsync(token);
+        Assert.Equal(before.Account.AccountUrl, updated.Account.AccountUrl);
+        Assert.Equal("ES384", updated.Account.Signer.Algorithm);
+        Assert.Equal(updated.Signer.GetThumbprint(), (await first.CreateClientAsync(token)).Signer.GetThumbprint());
+        await updated.Client.GetAccountAsync(updated.Account, token);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Rollover_RetryAfterLostResponseUsesSameCandidate(bool accepted)
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        using var handler = new AccountHandler { SupportsRollover = true, Interrupt = true, Accepted = accepted };
+        using var http = new HttpClient(handler);
+        using var first = CreateFactory(store, http);
+        await Assert.ThrowsAsync<HttpRequestException>(() => first.RolloverAsync(token));
+        Assert.Equal("ES256", (await first.CreateClientAsync(token)).Signer.Algorithm);
+
+        using var retry = CreateFactory(store, http);
+        await retry.RolloverAsync(token);
+        Assert.Equal(accepted ? 1 : 2, handler.Changes);
+        Assert.Equal(1, handler.Lookups);
+        Assert.Equal(0, handler.RegistrationCount);
+        var updated = await first.CreateClientAsync(token);
+        Assert.Equal("ES384", updated.Signer.Algorithm);
+        Assert.Equal("https://acme.example/accounts/1", updated.Account.AccountUrl.OriginalString);
+    }
+
+    [Fact]
+    public async Task Rollover_UnsupportedDirectoryLeavesExistingAccountUntouched()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        using var http = new HttpClient(new AccountHandler());
+        using var factory = CreateFactory(store, http);
+        var error = await Assert.ThrowsAsync<PreconditionException>(() => factory.RolloverAsync(token));
+        Assert.Contains("keyChange", error.Message);
+        Assert.False(File.Exists(Path.Join(state.Path, "account_key_rollover.json")));
+        Assert.Equal("ES256", (await factory.CreateClientAsync(token)).Signer.Algorithm);
+    }
+
+    [Theory]
+    [InlineData("https://acme.example/accounts/1", true)]
+    [InlineData("https://acme.example/accounts/2", false)]
+    public async Task Rollover_AfterSaveFailureOnlyPromotesKeyForOriginalAccount(string location, bool matches)
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        using var handler = new AccountHandler { SupportsRollover = true, Accepted = true, LookupUrl = new Uri(location) };
+        using var http = new HttpClient(handler);
+        using var first = CreateFactory(new FailingAccountStore(store, "account_key.json"), http);
+        await Assert.ThrowsAsync<IOException>(() => first.RolloverAsync(token));
+        var old = await first.CreateClientAsync(token);
+        Assert.Equal("ES256", old.Signer.Algorithm);
+
+        using var retry = CreateFactory(store, http);
+        if (matches)
+        {
+            await retry.RolloverAsync(token);
+            Assert.Equal("ES384", (await first.CreateClientAsync(token)).Signer.Algorithm);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<PreconditionException>(() => retry.RolloverAsync(token));
+            Assert.Equal(old.Signer.GetThumbprint(), (await retry.CreateClientAsync(token)).Signer.GetThumbprint());
+        }
+
+        Assert.Equal(1, handler.Changes);
+        Assert.Equal(1, handler.Lookups);
+    }
+
     private sealed class TestStateDirectory : IDisposable
     {
         public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"acmebot-account-{Guid.NewGuid():N}");
@@ -364,7 +468,7 @@ public sealed class AcmeClientFactoryTests
         }
     }
 
-    private sealed class FailingAccountStore(IAcmeStateStore inner) : IAcmeStateStore
+    private sealed class FailingAccountStore(IAcmeStateStore inner, string failPath = "account.json") : IAcmeStateStore
     {
         private bool _failSave = true;
 
@@ -376,7 +480,7 @@ public sealed class AcmeClientFactoryTests
 
         public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default)
         {
-            if (path == "account.json" && _failSave)
+            if (path == failPath && _failSave)
             {
                 _failSave = false;
                 throw new IOException("Simulated failure after ACME registration.");
@@ -493,6 +597,13 @@ public sealed class AcmeClientFactoryTests
 
     private sealed class AccountHandler : HttpMessageHandler
     {
+        public bool SupportsRollover { get; init; }
+        public bool Interrupt { get; init; }
+        public bool Accepted { get; init; }
+        public Uri LookupUrl { get; init; } = new("https://acme.example/accounts/1");
+        public int Changes;
+        public int Lookups;
+        private string? _candidate;
         public bool PauseRegistration { get; init; }
         public bool VerifyEs384Signatures { get; init; }
         public int RegistrationCount;
@@ -535,9 +646,59 @@ public sealed class AcmeClientFactoryTests
                     {
                         newNonce = "https://acme.example/nonce",
                         newAccount = "https://acme.example/register",
+                        keyChange = SupportsRollover ? "https://acme.example/change" : null,
                         newOrder = "https://acme.example/order"
                     });
                     break;
+                case "/change":
+                {
+                    var outer = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+                    using var inner = JsonDocument.Parse(Base64Url.DecodeFromChars(outer.GetProperty("payload").GetString()!));
+                    using var next = JsonDocument.Parse(Base64Url.DecodeFromChars(inner.RootElement.GetProperty("protected").GetString()!));
+                    VerifyEs384Signature(inner.RootElement, next.RootElement);
+                    var jwk = next.RootElement.GetProperty("jwk").GetRawText();
+                    _candidate ??= jwk;
+                    Assert.Equal(_candidate, jwk);
+                    if (Interlocked.Increment(ref Changes) == 1 && Interrupt)
+                    {
+                        response.Dispose();
+                        throw new HttpRequestException("Connection interrupted.");
+                    }
+
+                    response.Content = JsonContent.Create(new { status = "valid" });
+                    break;
+                }
+                case "/accounts/1":
+                {
+                    var signed = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+                    using var auth = JsonDocument.Parse(Base64Url.DecodeFromChars(signed.GetProperty("protected").GetString()!));
+                    Assert.Equal("ES384", auth.RootElement.GetProperty("alg").GetString());
+                    Assert.Equal("https://acme.example/accounts/1", auth.RootElement.GetProperty("kid").GetString());
+                    response.Content = JsonContent.Create(new { status = "valid" });
+                    break;
+                }
+                case "/register" when SupportsRollover:
+                {
+                    var query = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+                    using var lookup = JsonDocument.Parse(Base64Url.DecodeFromChars(query.GetProperty("payload").GetString()!));
+                    Assert.True(lookup.RootElement.GetProperty("onlyReturnExisting").GetBoolean());
+                    using var auth = JsonDocument.Parse(Base64Url.DecodeFromChars(query.GetProperty("protected").GetString()!));
+                    Assert.Equal(_candidate, auth.RootElement.GetProperty("jwk").GetRawText());
+                    Lookups++;
+                    if (Accepted)
+                    {
+                        response.Headers.Location = LookupUrl;
+                        response.Content = JsonContent.Create(new { status = "valid" });
+                    }
+                    else
+                    {
+                        response.StatusCode = HttpStatusCode.BadRequest;
+                        response.Content = JsonContent.Create(new { type = "urn:ietf:params:acme:error:accountDoesNotExist" });
+                        response.Content.Headers.ContentType = new("application/problem+json");
+                    }
+
+                    break;
+                }
                 case "/register":
                     var message = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
                     using (var header = JsonDocument.Parse(Base64Url.DecodeFromChars(message.GetProperty("protected").GetString()!)))

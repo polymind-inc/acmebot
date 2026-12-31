@@ -30,6 +30,7 @@ internal static class CliOptionNames
     public static readonly HashSet<string> KnownOptions = new(OptionsWithValues, StringComparer.OrdinalIgnoreCase)
     {
         "json",
+        "confirm",
         "reuse-key",
         "replace-existing",
         "no-wait",

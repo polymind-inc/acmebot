@@ -22,6 +22,14 @@ internal sealed class AcmebotApiClient(HttpClient httpClient, Uri endpoint, Toke
 
     public async Task<AccountItem> GetAccountAsync(CancellationToken cancellationToken) => await GetJsonAsync<AccountItem>("api/account", cancellationToken);
 
+    public async Task RolloverAccountKeyAsync(CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, BuildUri("api/account/rollover"));
+        request.Headers.Add("X-Acmebot-Confirm", "ES384");
+        using var response = await SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<CertificateItem>> GetCertificatesAsync(CancellationToken cancellationToken) => await GetJsonAsync<IReadOnlyList<CertificateItem>>("api/certificates", cancellationToken);
 
     public async Task<IReadOnlyList<DnsZoneGroup>> GetDnsZonesAsync(CancellationToken cancellationToken) => await GetJsonAsync<IReadOnlyList<DnsZoneGroup>>("api/dns-zones", cancellationToken);

@@ -19,6 +19,7 @@ public sealed class HttpAuthenticationTests
     [InlineData(nameof(RenewCertificate))]
     [InlineData(nameof(RevokeCertificate))]
     [InlineData(nameof(UpdateCertificatePolicy))]
+    [InlineData(nameof(RolloverAccountKey))]
     public async Task HttpFunctions_WhenAuthenticatedWithoutRequiredRole_ReturnForbidden(string functionName)
     {
         using var authentication = new AppServiceAuthenticationScope("true");
@@ -38,15 +39,27 @@ public sealed class HttpAuthenticationTests
             nameof(RenewCertificate) => await new RenewCertificate(accessor, roles, null!, null!).HttpStart(context.Request, "certificate", null!),
             nameof(RevokeCertificate) => await new RevokeCertificate(accessor, roles, null!, null!, null!).HttpStart(context.Request, "certificate"),
             nameof(UpdateCertificatePolicy) => await new UpdateCertificatePolicy(accessor, roles, null!).HttpStart(context.Request, "certificate", null!),
+            nameof(RolloverAccountKey) => await new RolloverAccountKey(accessor, null!).HttpStart(context.Request),
             _ => throw new ArgumentOutOfRangeException(nameof(functionName))
         };
 
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<StatusCodeResult>(result).StatusCode);
     }
 
+    [Fact]
+    public async Task Rollover_AdminMustExplicitlyConfirmTargetAlgorithm()
+    {
+        using var authentication = new AppServiceAuthenticationScope("true");
+        var context = CertificateTestSupport.CreateHttpContext();
+        context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("roles", "Acmebot.ManageAccount")], "aad"));
+        var function = new RolloverAccountKey(new HttpContextAccessor { HttpContext = context }, null!);
+        var result = await function.HttpStart(context.Request);
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
+    }
+
     public static IEnumerable<object?[]> RejectedRequests()
     {
-        string[] functions = [nameof(AddCertificate), nameof(GetAccount), nameof(GetCertificateRenewals), nameof(GetCertificates), nameof(GetConfiguration), nameof(GetDnsZones), nameof(GetOperation), nameof(RenewCertificate), nameof(RevokeCertificate), nameof(StaticPage), nameof(UpdateCertificatePolicy)];
+        string[] functions = [nameof(AddCertificate), nameof(GetAccount), nameof(GetCertificateRenewals), nameof(GetCertificates), nameof(GetConfiguration), nameof(GetDnsZones), nameof(GetOperation), nameof(RenewCertificate), nameof(RevokeCertificate), nameof(RolloverAccountKey), nameof(StaticPage), nameof(UpdateCertificatePolicy)];
 
         foreach (var function in functions)
         {
@@ -68,7 +81,8 @@ public sealed class HttpAuthenticationTests
             User = new ClaimsPrincipal(new ClaimsIdentity(
             [
                 new Claim("roles", "Acmebot.IssueCertificate"),
-                new Claim("roles", "Acmebot.RevokeCertificate")
+                new Claim("roles", "Acmebot.RevokeCertificate"),
+                new Claim("roles", "Acmebot.ManageAccount")
             ], authenticated ? "aad" : null))
         };
         var accessor = new HttpContextAccessor { HttpContext = context };
@@ -84,6 +98,7 @@ public sealed class HttpAuthenticationTests
         {
             nameof(AddCertificate) => await new AddCertificate(accessor, null!, null!, null!).HttpStart(context.Request, null!, null!),
             nameof(GetAccount) => await new GetAccount(accessor, null!, options).HttpStart(context.Request),
+            nameof(RolloverAccountKey) => await new RolloverAccountKey(accessor, null!).HttpStart(context.Request),
             nameof(GetCertificateRenewals) => await new GetCertificateRenewals(accessor, null!, null!).HttpStart(context.Request, null!),
             nameof(GetCertificates) => await new GetCertificates(accessor, null!, null!).HttpStart(context.Request),
             nameof(GetConfiguration) => new GetConfiguration(accessor, null!).HttpStart(context.Request),

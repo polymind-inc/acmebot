@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertTriangle, Copy, Info, LoaderCircle, RefreshCw, ShieldCheck, X } from 'lucide-vue-next';
+import { AlertTriangle, ChevronDown, Copy, Info, KeyRound, LoaderCircle, RefreshCw, X } from 'lucide-vue-next';
 
 import type { AccountInfo } from '@/api/types';
 
@@ -14,6 +14,7 @@ const emit = defineEmits<{
   close: [];
   copy: [label: string, value: string];
   retry: [];
+  rollover: [];
 }>();
 </script>
 
@@ -56,14 +57,6 @@ const emit = defineEmits<{
             />
           </button>
         </header>
-
-        <div class="drawer__status-line">
-          <ShieldCheck
-            :size="16"
-            aria-hidden="true"
-          />
-          <span>Read-only account and issuer metadata</span>
-        </div>
 
         <section
           v-if="loading && !account"
@@ -108,38 +101,122 @@ const emit = defineEmits<{
         </section>
 
         <template v-else-if="account">
-          <section class="detail-section">
-            <h3>ACME directory</h3>
-            <dl class="metadata-list">
-              <div class="metadata-row metadata-row--stacked">
-                <dt>Account signing algorithm</dt>
-                <dd>
+          <section class="detail-section signing-key">
+            <div
+              class="key-heading"
+              role="status"
+            >
+              <KeyRound
+                :size="18"
+                aria-hidden="true"
+              />
+              <div>
+                <h3>Signing key</h3>
+                <div class="key-value">
                   {{ account.signingAlgorithm ?? 'Unknown' }}
-                  <small
-                    v-if="account.signingAlgorithm === 'ES256'"
-                    class="curve-warning"
-                  >ES256 uses P-256. Ask your CA how to switch to ES384 (P-384). Keep your existing account key.</small>
-                </dd>
+                  <template v-if="account.signingAlgorithm === 'ES256'">
+                    (P-256)
+                  </template>
+                  <template v-else-if="account.signingAlgorithm === 'ES384'">
+                    (P-384)
+                  </template>
+                </div>
               </div>
-              <div class="metadata-row metadata-row--stacked">
-                <dt>Directory URL</dt>
-                <dd class="metadata-value-line">
-                  <span class="metadata-value metadata-value--mono">{{ account.directoryUrl }}</span>
+              <span
+                v-if="account.signingAlgorithm === 'ES256'"
+                class="metadata-chip metadata-chip--warning"
+              >
+                <AlertTriangle
+                  :size="13"
+                  aria-hidden="true"
+                />
+                Deprecated
+              </span>
+            </div>
+            <template v-if="account.signingAlgorithm !== 'ES384'">
+              <p
+                v-if="account.keyChangeSupported === false"
+                class="account-drawer__note"
+              >
+                This CA does not advertise keyChange. Contact the CA about switching to P-384.
+              </p>
+              <p
+                v-else-if="!account.keyChangeSupported"
+                class="account-drawer__note"
+              >
+                This server does not report whether the account key can be changed.
+              </p>
+              <p
+                v-else-if="!account.canRollover"
+                class="account-drawer__note"
+              >
+                Ask an administrator with the Acmebot.ManageAccount role to switch to P-384.
+              </p>
+              <details
+                v-else
+                class="rollover"
+              >
+                <summary>
+                  Switch to P-384
+                  <ChevronDown
+                    :size="16"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div class="rollover-review">
+                  <p>
+                    All workers will use <strong>ES384 (P-384)</strong> to sign ACME requests.
+                    Your account URL and certificate keys will stay the same.
+                  </p>
+                  <ul>
+                    <li>Wait for active orders to finish.</li>
+                    <li>Review any DNS-PERSIST-01 bindings with your CA.</li>
+                  </ul>
                   <button
-                    class="copy-button"
+                    class="primary-button"
                     type="button"
-                    title="Copy directory URL"
-                    aria-label="Copy directory URL"
-                    @click="emit('copy', 'Directory URL', account.directoryUrl)"
+                    :disabled="loading"
+                    @click="emit('rollover')"
                   >
-                    <Copy
-                      :size="15"
+                    <LoaderCircle
+                      v-if="loading"
+                      class="spin"
+                      :size="16"
                       aria-hidden="true"
                     />
+                    {{ loading ? 'Switching to P-384…' : 'Confirm switch to P-384' }}
                   </button>
-                </dd>
+                </div>
+              </details>
+            </template>
+            <p
+              v-if="error"
+              role="alert"
+              class="rollover-error"
+            >
+              {{ error }}
+            </p>
+          </section>
+
+          <section class="detail-section">
+            <h3>Directory URL</h3>
+            <div class="account-identity-list">
+              <div class="account-identity-row">
+                <span class="metadata-value metadata-value--mono">{{ account.directoryUrl }}</span>
+                <button
+                  class="copy-button"
+                  type="button"
+                  title="Copy directory URL"
+                  aria-label="Copy directory URL"
+                  @click="emit('copy', 'Directory URL', account.directoryUrl)"
+                >
+                  <Copy
+                    :size="15"
+                    aria-hidden="true"
+                  />
+                </button>
               </div>
-            </dl>
+            </div>
           </section>
 
           <section class="detail-section">
@@ -183,8 +260,14 @@ const emit = defineEmits<{
             </ul>
           </section>
 
-          <section class="detail-section">
-            <h3>DNS-PERSIST-01</h3>
+          <details class="detail-section dns-details">
+            <summary>
+              DNS-PERSIST-01
+              <ChevronDown
+                :size="16"
+                aria-hidden="true"
+              />
+            </summary>
             <dl class="metadata-list">
               <div class="metadata-row metadata-row--stacked">
                 <dt>CA pre-provisioning metadata</dt>
@@ -208,11 +291,7 @@ const emit = defineEmits<{
             <p class="account-drawer__note">
               Acmebot does not support DNS-PERSIST-01 issuance or record generation yet. Keep DNS-01 provider permissions in place.
             </p>
-          </section>
-
-          <section class="detail-section account-drawer__note">
-            Values are shown exactly as advertised by the ACME server.
-          </section>
+          </details>
         </template>
 
         <footer class="drawer__footer">
@@ -228,3 +307,93 @@ const emit = defineEmits<{
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.key-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.key-heading > svg {
+  color: var(--color-accent);
+}
+
+.key-heading .metadata-chip {
+  margin-left: auto;
+  gap: 5px;
+}
+
+.key-value {
+  margin-top: 4px;
+  font-size: 0.86rem;
+}
+
+.signing-key p,
+.rollover-review {
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.signing-key > p,
+.dns-details p {
+  margin: 10px 0 0;
+}
+
+.rollover-error {
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.rollover {
+  margin-top: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.rollover summary {
+  padding: 11px 12px;
+  color: var(--color-accent);
+  font-size: 0.86rem;
+  font-weight: 600;
+  border-radius: inherit;
+}
+
+.rollover summary:hover,
+.rollover[open] summary {
+  background: var(--color-accent-soft);
+}
+
+.rollover-review {
+  padding: 14px;
+}
+
+.rollover-review p {
+  margin: 0;
+}
+
+.rollover-review ul {
+  padding-left: 18px;
+  margin: 8px 0 16px;
+  color: var(--color-muted);
+}
+</style>

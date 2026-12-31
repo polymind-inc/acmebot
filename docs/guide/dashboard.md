@@ -27,7 +27,17 @@ Select **Account** in the header to view the directory URL and CAA identities wi
 ::: info
 The first successful load registers an ACME account if one does not exist yet. Configure the contact email and any required external account binding credentials before opening the panel. It does not create a certificate order or modify DNS records.
 
-**Account signing algorithm** shows the algorithm used to sign ACME requests. If you see ES256, plan a rollover to ES384 with your CA. Keep the saved account key. Changing a certificate policy does not rotate the account key.
+**Signing key** shows the algorithm used to sign ACME requests. ES256 (P-256) is marked **Deprecated**. Changing a certificate policy does not rotate the account key. Expand **DNS-PERSIST-01** to review the CA's pre-provisioning metadata.
+
+### Account key rollover
+
+To move an existing account to ES384, assign the [account management role](/reference/security#app-roles) and confirm your CA advertises `keyChange` and accepts ES384. Upgrade every worker sharing the account first. Wait for orders and DNS challenges to finish. In-flight requests signed by the old key can fail after the CA switches keys.
+
+1. Protect and back up the account state. Review any [DNS-PERSIST-01 authorizations](/guide/dns-persist-01#protect-the-acme-account-key) with the CA.
+2. Open **Account**, expand **Switch to P-384** and select **Confirm switch to P-384**.
+3. Reopen **Account** and verify **ES384**. The account URL and issued certificates stay unchanged. Acmebot does not edit DNS records.
+
+If interrupted, keep all state files together and retry the same action. Acmebot checks whether the CA already accepted the saved candidate before retrying the change. Never restore just the old key. If the CA reports a different account, stop and investigate the state with the CA.
 :::
 
 These values describe the configured CA and its advertised metadata. Acmebot does not support issuance through DNS-PERSIST-01 yet. See [DNS-PERSIST-01](/guide/dns-persist-01).

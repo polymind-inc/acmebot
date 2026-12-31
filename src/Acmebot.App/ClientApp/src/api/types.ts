@@ -30,6 +30,8 @@ export interface ConfigurationInfo {
 export interface AccountInfo {
   directoryUrl: string;
   signingAlgorithm?: string | null;
+  keyChangeSupported?: boolean;
+  canRollover?: boolean;
   caaIdentities: string[];
   dnsPersist01?: {
     preProvisioningMetadataAvailable: boolean;

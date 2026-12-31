@@ -2,6 +2,7 @@
 using Acmebot.App.Acme;
 using Acmebot.App.Models;
 using Acmebot.App.Options;
+using Acmebot.App.Services;
 
 using Azure.Functions.Worker.Extensions.HttpApi;
 
@@ -30,10 +31,11 @@ public class GetAccount(
 
         var acmeContext = await acmeClientFactory.CreateClientAsync();
 
-        return Ok(CreateAccountItem(acmeContext, _directoryUrl));
+        req.HttpContext.Response.Headers.CacheControl = "no-store";
+        return Ok(CreateAccountItem(acmeContext, _directoryUrl, AppRoleService.CanRolloverAccountKey(User)));
     }
 
-    internal static AccountItem CreateAccountItem(AcmeClientContext acmeContext, Uri directoryUrl)
+    internal static AccountItem CreateAccountItem(AcmeClientContext acmeContext, Uri directoryUrl, bool canRollover = false)
     {
         ArgumentNullException.ThrowIfNull(acmeContext);
         ArgumentNullException.ThrowIfNull(directoryUrl);
@@ -42,6 +44,8 @@ public class GetAccount(
         {
             DirectoryUrl = directoryUrl,
             SigningAlgorithm = acmeContext.Signer.Algorithm,
+            KeyChangeSupported = acmeContext.Directory.KeyChange is not null,
+            CanRollover = canRollover,
             CaaIdentities = acmeContext.Directory.Metadata?.CaaIdentities ?? [],
             DnsPersist01 = new DnsPersist01MetadataItem
             {

@@ -15,6 +15,7 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
         new AcmeClientOptions { UserAgent = $"Acmebot/{Constants.ApplicationVersion}" });
     private readonly SemaphoreSlim _clientContextLock = new(1, 1);
     private AcmeClientContext? _clientContext;
+    private AcmeClientContext? _previousContext;
     private bool _disposed;
 
     internal AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeStateStore stateStore, Func<AcmeClient> createClient)
@@ -29,6 +30,17 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+
+            // ES384 is the terminal state of this one-way migration. Other workers may
+            // have promoted the key since this worker cached its signer.
+            if (_clientContext is { Signer.Algorithm: not "ES384" } cached &&
+                (await stateStore.LoadAsync<AccountKey>("account_key.json", cancellationToken))?.KeyType == "ES384")
+            {
+                var updated = await CreateClientCoreAsync(cancellationToken);
+                // Activities that already borrowed the old context may still be using it.
+                _previousContext = cached;
+                _clientContext = updated;
+            }
 
             return _clientContext ??= await CreateClientCoreAsync(cancellationToken);
         }
@@ -48,6 +60,13 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
         _disposed = true;
         _clientContextLock.Dispose();
         _clientContext?.Dispose();
+        _previousContext?.Dispose();
+    }
+
+    internal async Task RolloverAsync(CancellationToken cancellationToken)
+    {
+        using var client = _createClient();
+        await AccountKeyRollover.RunAsync(stateStore, client, cancellationToken);
     }
 
     private async Task<AcmeClientContext> CreateClientCoreAsync(CancellationToken cancellationToken)
