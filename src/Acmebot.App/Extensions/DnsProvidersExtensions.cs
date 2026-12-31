@@ -29,6 +29,7 @@ internal static class DnsProvidersExtensions
 
             var dnsProviders = new List<IDnsProvider>();
 
+            dnsProviders.TryAdd(options.AcmeDns, o => new AcmeDnsProvider(o));
             dnsProviders.TryAdd(options.Akamai, o => new AkamaiEdgeDnsProvider(o));
             dnsProviders.TryAdd(options.AzureDns, o => new AzureDnsProvider(
                 o,

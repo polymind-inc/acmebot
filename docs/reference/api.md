@@ -138,6 +138,8 @@ Set `dnsAlias` only after creating the required CNAME record, and `profile` only
 | `profile` | No | ACME profile to request for this certificate. Omit it to use the deployment default (`Acmebot__PreferredProfile`) and clear any per-certificate profile from a reused pending operation. |
 | `tags` | No | Custom Key Vault certificate tags. `Acmebot` is reserved. |
 
+For [acme-dns](../guide/dns-providers#acme-dns) with a preconfigured CNAME, omit `dnsAlias`. An explicit acme-dns alias must match a configured mapping and supports at most two distinct certificate DNS names.
+
 For delegated DNS-01 validation, set `dnsNames` to the certificate names and set `dnsAlias` to a unique record in a zone Acmebot can update. For each DNS name, create a CNAME from `_acme-challenge.<dnsName>` to `_acme-challenge.<dnsAlias>` in the authoritative DNS provider for the certificate domain.
 
 ### Using Prevalidated Authorization

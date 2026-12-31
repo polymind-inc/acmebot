@@ -26,8 +26,8 @@ function scrollToSection(event: MouseEvent, selector: string) {
             <span class="hero-stat-label">Verified ACME CAs</span>
           </div>
           <div class="hero-stat">
-            <span class="hero-stat-value">15+</span>
-            <span class="hero-stat-label">DNS provider integrations</span>
+            <span class="hero-stat-value">15</span>
+            <span class="hero-stat-label">Direct DNS integrations</span>
           </div>
           <div class="hero-stat">
             <span class="hero-stat-value">9+</span>
@@ -164,7 +164,7 @@ function scrollToSection(event: MouseEvent, selector: string) {
     <section id="providers" class="section">
       <div class="container">
         <h2 class="section-title">DNS providers</h2>
-        <p class="section-subtitle">Use the DNS provider you already run, or connect Acmebot to your own DNS automation API.</p>
+        <p class="section-subtitle">Let Acmebot update challenge records directly through your DNS provider.</p>
         <div class="providers-grid">
           <a href="/guide/dns-providers#azure-dns" class="provider-card">Azure DNS</a>
           <a href="/guide/dns-providers#azure-private-dns" class="provider-card">Azure Private DNS</a>
@@ -181,9 +181,11 @@ function scrollToSection(event: MouseEvent, selector: string) {
           <a href="/guide/dns-providers#regfish" class="provider-card">Regfish</a>
           <a href="/guide/dns-providers#transip-dns" class="provider-card">TransIP DNS</a>
           <a href="/guide/dns-providers#uniteddomains" class="provider-card">UnitedDomains</a>
-          <a href="/guide/dns-providers#custom-dns" class="provider-card">Custom DNS</a>
         </div>
-        <p class="providers-note">Need another provider? The Custom DNS provider can connect Acmebot to your own DNS automation API.</p>
+        <p class="providers-note">
+          Delegate DNS-01 challenges with <a href="/guide/dns-providers#acme-dns">acme-dns</a>
+          or connect your own HTTP API with <a href="/guide/dns-providers#custom-dns">Custom DNS</a>.
+        </p>
       </div>
     </section>
 

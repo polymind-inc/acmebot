@@ -58,7 +58,7 @@ Configure these settings before the first ACME account registration when the sel
 
 Configure one or more provider sections. Acmebot creates all providers whose option section is present.
 
-For permissions, setup steps, and examples, see [DNS Providers](../guide/dns-providers).
+For CNAME delegation with acme-dns or an HTTP service with Custom DNS, see [Other DNS Integrations](#other-dns-integrations). For permissions, setup steps, and examples, see [DNS Providers](../guide/dns-providers).
 
 Provider credentials are secrets. Use scoped provider tokens where possible, and consider App Service Key Vault references for secret values stored in Function App settings.
 
@@ -90,15 +90,6 @@ Provider credentials are secrets. Use scoped provider tokens where possible, and
 | Setting | Description |
 | --- | --- |
 | `Acmebot__Cloudflare__ApiToken` | Cloudflare API token sent as a bearer token. Grant `Zone:Read` and `DNS:Edit` permissions for the target zones. |
-
-### Custom DNS
-
-| Setting | Default | Description |
-| --- | --- | --- |
-| `Acmebot__CustomDns__Endpoint` | Required | Base URL for the custom DNS API. The deployment form requires an HTTPS URL. See the [API contract](../guide/dns-providers#custom-dns). |
-| `Acmebot__CustomDns__ApiKey` | Required | API key sent to the custom DNS API. |
-| `Acmebot__CustomDns__ApiKeyHeaderName` | `X-Api-Key` | HTTP header name used to send `ApiKey`. |
-| `Acmebot__CustomDns__PropagationSeconds` | `180` | Number of seconds Acmebot waits after writing TXT records before DNS verification starts. |
 
 ### DNS Made Easy
 
@@ -182,6 +173,32 @@ Acmebot uses the Google Cloud DNS read/write OAuth scope and ignores private man
 | Setting | Description |
 | --- | --- |
 | `Acmebot__UnitedDomains__ApiKey` | UnitedDomains API key sent in the `X-API-Key` header. |
+
+## Other DNS Integrations
+
+For both integrations, set `PropagationSeconds` to a whole number of seconds without a unit. For example, use `30` for 30 seconds. A value such as `30s` prevents Acmebot from loading its configuration at startup.
+
+### acme-dns
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `Acmebot__AcmeDns__Endpoint` | Required | Absolute HTTPS base URL of the acme-dns API. Acmebot rejects HTTP endpoints before sending registration credentials. |
+| `Acmebot__AcmeDns__PropagationSeconds` | `30` | Seconds to wait after writing TXT values. Set to `0` to start checking immediately. Negative values are invalid. |
+| `Acmebot__AcmeDns__Zones__0__Name` | Required | Domain being validated, without `_acme-challenge` or a wildcard prefix. |
+| `Acmebot__AcmeDns__Zones__0__Subdomain` | Required | Subdomain identifier returned by acme-dns registration. Each zone requires a unique identifier. |
+| `Acmebot__AcmeDns__Zones__0__Username` | Required | Registration username sent in `X-Api-User`. |
+| `Acmebot__AcmeDns__Zones__0__Password` | Required | Registration password sent in `X-Api-Key`. |
+
+Configure at least one mapping. Each mapping requires a nonblank `Name`, `Subdomain`, `Username`, and `Password`. Use successive zone indices for additional mappings. See [acme-dns setup and limits](../guide/dns-providers#acme-dns) for CNAME delegation and TXT value handling.
+
+### Custom DNS
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `Acmebot__CustomDns__Endpoint` | Required | Base URL for the custom DNS API. The deployment form requires an HTTPS URL. See the [API contract](../guide/dns-providers#custom-dns). |
+| `Acmebot__CustomDns__ApiKey` | Required | API key sent to the custom DNS API. |
+| `Acmebot__CustomDns__ApiKeyHeaderName` | `X-Api-Key` | HTTP header name used to send `ApiKey`. |
+| `Acmebot__CustomDns__PropagationSeconds` | `180` | Number of seconds Acmebot waits after writing TXT records before DNS verification starts. |
 
 ## Dashboard Authorization Setting
 

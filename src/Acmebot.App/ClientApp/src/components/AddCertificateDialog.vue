@@ -4,7 +4,7 @@ import { CirclePlus, KeyRound, ShieldPlus, Tag, X } from 'lucide-vue-next';
 
 import type { CertificatePolicyItem, DnsZoneGroup, KeyCurveName, KeyType, SelectableDnsZone } from '@/api/types';
 import { displayDnsName } from '@/utils/certificates';
-import { createCertificateName, createDelegatedDnsAlias, getNsDelegatedDnsNames } from '@/utils/dnsNames';
+import { createCertificateName, createDelegatedDnsAlias, getNsDelegatedDnsNames, supportsDnsAlias } from '@/utils/dnsNames';
 
 import AdvancedCertificateOptions from './AdvancedCertificateOptions.vue';
 import DnsNameEditor from './DnsNameEditor.vue';
@@ -63,6 +63,7 @@ const certificateNameError = computed(() => (effectiveCertificateName.value ? va
 const keyOptionError = computed(() => validateKeyOptions());
 const tagValidation = computed(() => (form.useAdvancedOptions ? validateTags(form.tags) : { tags: {}, message: '' }));
 const tagError = computed(() => tagValidation.value.message);
+const availableZones = computed(() => delegated.value ? props.zones.filter((group) => supportsDnsAlias(group.dnsProviderName)) : props.zones);
 const zoneLabel = computed(() => delegated.value ? 'CNAME zone' : 'DNS zone');
 const delegatedDnsAlias = computed(() => (delegated.value && selectedZone.value ? createDelegatedDnsAlias(form.dnsNames, selectedZone.value) : ''));
 const submitValidationMessage = computed(() => {
@@ -120,6 +121,12 @@ watch(
     }
 
     if (delegated.value) {
+      if (zone && !supportsDnsAlias(zone.dnsProviderName)) {
+        selectedZone.value = null;
+        form.dnsProviderName = '';
+        return;
+      }
+
       form.dnsProviderName = zone?.dnsProviderName ?? '';
     } else if (form.dnsNames.length === 0) {
       form.dnsProviderName = '';
@@ -413,7 +420,7 @@ function submit(): void {
               <label class="form-label">{{ zoneLabel }}</label>
               <SearchableZoneSelect
                 v-model:selected="selectedZone"
-                :groups="zones"
+                :groups="availableZones"
                 :loading="loadingZones"
               />
             </div>

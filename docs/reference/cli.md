@@ -177,6 +177,8 @@ By default, `certificate issue` waits for the Durable Functions operation to com
 
 To switch a certificate imported from another certificate authority to an ACME certificate, issue a certificate with the same `--name` and `--replace-existing`. The ACME certificate is added as a new version of the existing Key Vault certificate.
 
+For [acme-dns](../guide/dns-providers#acme-dns) with a preconfigured CNAME, use `--dns-provider acme-dns` and omit `--dns-alias`. An explicit acme-dns alias supports at most two distinct certificate DNS names.
+
 For **CNAME-delegated** DNS-01 validation, pass full certificate DNS names with `--dns-name`, pass a unique alias record with `--dns-alias`, and create CNAME records from `_acme-challenge.<dns-name>` to `_acme-challenge.<dns-alias>` before issuing.
 
 For **NS-delegated Azure DNS** validation, delegate `_acme-challenge.example.org` from the externally managed parent zone to a public Azure DNS zone of that exact name. Do **not** pass `--dns-alias`:

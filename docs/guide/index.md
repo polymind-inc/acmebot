@@ -89,7 +89,9 @@ Certificates live in Key Vault, so Azure services that consume a Key Vault certi
 
 ### DNS Providers
 
-Built-in providers are Azure DNS, Azure Private DNS, Cloudflare, Amazon Route 53, Google Cloud DNS, GoDaddy, Akamai Edge DNS, DNS Made Easy, Gandi LiveDNS, IONOS DNS, OVH, PowerDNS, Regfish, TransIP DNS, UnitedDomains, and a custom HTTP provider.
+Acmebot integrates directly with Azure DNS, Azure Private DNS, Cloudflare, Amazon Route 53, Google Cloud DNS, GoDaddy, Akamai Edge DNS, DNS Made Easy, Gandi LiveDNS, IONOS DNS, OVH, PowerDNS, Regfish, TransIP DNS, and UnitedDomains.
+
+You can also delegate DNS-01 challenges to [acme-dns](./dns-providers#acme-dns) with a CNAME or connect an existing HTTP API through [Custom DNS](./dns-providers#custom-dns).
 
 ## Before You Deploy
 
