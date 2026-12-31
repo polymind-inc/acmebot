@@ -64,8 +64,6 @@ az functionapp config appsettings list \
 
 ## Automatic Migration
 
-Old and new workers can use different account locks. For both migration and rollback, let active operations finish, stop the old workers, deploy the target package and settings, then start the new workers. Follow the same sequence for manual migration.
-
 The automatic migration uses the ARM template in `deploy/migrate`. The template asks for the existing Function App, preserves current app settings, switches `WEBSITE_RUN_FROM_PACKAGE` to `1`, applies the v5 worker and .NET site runtime settings, and deploys the latest package from GitHub Releases.
 
 <div class="deploy-buttons">

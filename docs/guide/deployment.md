@@ -168,8 +168,6 @@ Azure Resource Manager treats the entire object as sensitive and does not retain
 
 Use the update template to redeploy the application package while preserving existing resources and app settings.
 
-When upgrading or rolling back across the switch to shared Blob leases, keep old and new workers from running together. They use different account locks. Let active operations finish, stop the old workers, deploy the target package, then start the new workers. If your deployment already guarantees this sequence, no additional steps are needed.
-
 [Update an existing deployment](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fupdate%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fupdate%2FuiFormDefinition.json)
 
 ::: warning

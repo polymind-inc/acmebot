@@ -6,7 +6,7 @@ description: "Acmebot architecture: how the Function App coordinates ACME orders
 
 Acmebot is a Function App that coordinates ACME certificate orders, DNS-01 validation, Key Vault certificate operations, scheduled renewal, and optional notifications.
 
-For replay compatibility, account locking, and other implementation details, see the [contributor notes](https://github.com/polymind-inc/acmebot/blob/master/eng/internals.md).
+For implementation details, see the [contributor notes](https://github.com/polymind-inc/acmebot/blob/master/eng/internals.md).
 
 ## Components
 
@@ -68,11 +68,7 @@ Acmebot keeps ACME account state in one of two locations, depending on the envir
 | Without Azure Files content share | Blob storage container `acmebot-state`. |
 | With Azure Files content share | File system under `%HOME%/data/.acmebot/<endpoint-host>/`. |
 
-The v5 deployment template creates the `acmebot-state` container. Both configurations require access to this container through `AzureWebJobsStorage` to create lock blobs and manage leases.
-
-When several workers start at the same time, a lock scoped to the endpoint host lets one worker create the ACME account while the others wait and reuse it.
-
-Versions using the previous account lock cannot coordinate with workers using shared Blob leases. During an [upgrade or rollback](../guide/deployment#updating-an-existing-deployment), let active operations finish and stop old workers before starting the replacement version.
+The v5 deployment template creates the `acmebot-state` container. Both configurations require access to this container through `AzureWebJobsStorage`.
 
 The file system store uses fixed filenames directly under the endpoint directory. Limit write access to this directory, its contents, and its ancestors to trusted principals.
 
