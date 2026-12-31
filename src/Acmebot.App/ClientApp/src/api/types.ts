@@ -37,6 +37,12 @@ export interface AccountInfo {
   } | null;
 }
 
+export interface CertificatePublicKey {
+  keyType: string;
+  keySize: number;
+  keyCurveName?: string | null;
+}
+
 export interface CertificateItem {
   id: string;
   name: string;
@@ -45,6 +51,7 @@ export interface CertificateItem {
   createdOn: string;
   expiresOn: string;
   x509Thumbprint?: string | null;
+  activeKey?: CertificatePublicKey | null;
   keyType?: KeyType | string | null;
   keySize?: number | null;
   keyCurveName?: KeyCurveName | string | null;

@@ -60,13 +60,22 @@ internal static class OutputFormatter
                 certificate.Name,
                 certificate.ExpiresOn.ToString("u"),
                 certificate.Enabled ? "enabled" : "disabled",
+                certificate.ActiveKey is { } key ? FormatKey(key.KeyType, key.KeySize, key.KeyCurveName) : "Unknown",
+                FormatKey(certificate.KeyType, certificate.KeySize, certificate.KeyCurveName),
                 certificate.DnsProviderName,
                 string.Join(", ", certificate.DnsNames)
             })
             .ToArray();
 
-        await WriteTableAsync(writer, ["Name", "Expires", "State", "DNS Provider", "DNS Names"], rows);
+        await WriteTableAsync(writer, ["Name", "Expires", "State", "Active key", "Key policy", "DNS Provider", "DNS Names"], rows);
     }
+
+    private static string FormatKey(string? keyType, int? keySize, string? curve) => keyType switch
+    {
+        "EC" or "EC-HSM" when curve is not null => $"{keyType} {curve}",
+        "RSA" or "RSA-HSM" when keySize is not null => $"{keyType} {keySize} bit",
+        _ => keyType ?? "Unknown"
+    };
 
     public static async Task WriteDnsZonesAsync(TextWriter writer, IReadOnlyList<DnsZoneGroup> groups, OutputFormat format, CancellationToken cancellationToken)
     {
