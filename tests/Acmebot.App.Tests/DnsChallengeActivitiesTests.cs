@@ -44,6 +44,31 @@ public sealed class DnsChallengeActivitiesTests
     }
 
     [Fact]
+    public async Task Precondition_AcmeDns_RequiresExactMappingForChallengeDomain()
+    {
+        using var httpClient = new HttpClient(new AuthorizationHandler());
+        using var factory = CreateFactory(httpClient);
+        var provider = new AcmeDnsProvider(new AcmeDnsOptions
+        {
+            Endpoint = "https://dns.example/",
+            Zones = [new AcmeDnsZoneOptions { Name = "example.com", Subdomain = "registration", Username = "user", Password = "password" }]
+        });
+        var activities = CreateActivities(factory, provider);
+        var policy = CreatePolicy(["example.com", "*.example.com", "www.example.com"]);
+        policy.DnsProviderName = provider.Name;
+
+        var exception = await Assert.ThrowsAsync<PreconditionException>(() => activities.Dns01Precondition(policy));
+
+        Assert.Contains("www.example.com", exception.Message);
+        policy.DnsNames = ["example.com", "*.example.com"];
+        Assert.Equal("example.com", Assert.Single(await activities.Dns01Precondition(policy)).Name);
+
+        policy.DnsNames = ["other.example.net"];
+        policy.DnsAlias = "example.com";
+        Assert.Equal("example.com", Assert.Single(await activities.Dns01Precondition(policy)).Name);
+    }
+
+    [Fact]
     public async Task AuthorizationAndCleanup_AcrossWorkers_EnumerateZonesOnlyDuringPrecondition()
     {
         using var handler = new AuthorizationHandler();

@@ -69,7 +69,7 @@ Provider credentials are secrets. Use scoped provider tokens where possible, and
 | `Acmebot__AcmeDns__Endpoint` | Required | Base URL of the acme-dns API. |
 | `Acmebot__AcmeDns__PropagationSeconds` | `30` | Initial wait after writing TXT values. |
 | `Acmebot__AcmeDns__Zones__0__Name` | Required | Domain being validated, without `_acme-challenge` or a wildcard prefix. |
-| `Acmebot__AcmeDns__Zones__0__Subdomain` | Required | Subdomain identifier returned by acme-dns registration. |
+| `Acmebot__AcmeDns__Zones__0__Subdomain` | Required | Subdomain identifier returned by acme-dns registration. Each zone requires a unique identifier. |
 | `Acmebot__AcmeDns__Zones__0__Username` | Required | Registration username sent in `X-Api-User`. |
 | `Acmebot__AcmeDns__Zones__0__Password` | Required | Registration password sent in `X-Api-Key`. |
 

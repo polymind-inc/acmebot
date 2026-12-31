@@ -121,6 +121,19 @@ public sealed class AcmeDnsProviderTests
         Assert.Equal("child-user", request.Username);
     }
 
+    [Theory]
+    [InlineData("subdomain")]
+    [InlineData("SUBDOMAIN")]
+    public void Constructor_RejectsSharedRegistration(string subdomain)
+    {
+        var options = CreateOptions("example.com", "www.example.com");
+        options.Zones[1].Subdomain = subdomain;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => new AcmeDnsProvider(options));
+
+        Assert.Contains("Subdomain", exception.Message);
+    }
+
     private static AcmeDnsOptions CreateOptions(params string[] names) => new()
     {
         Endpoint = "https://acme-dns.example/api",

@@ -27,7 +27,8 @@ public partial class DnsChallengeActivities(
             throw new PreconditionException($"The certificate '{certificatePolicyItem.CertificateName}' has no DNS provider recorded. Set the DNS provider in the certificate's Acmebot metadata or, for a legacy certificate, add the DnsProvider tag in Key Vault, then retry renewal. Use the exact provider name shown in the dashboard.");
         }
 
-        var zones = await dnsZoneQueryService.ListZonesAsync(certificatePolicyItem.DnsProviderName);
+        var provider = dnsZoneQueryService.GetProvider(certificatePolicyItem.DnsProviderName);
+        var zones = await provider.ListZonesAsync();
 
         var recordZones = new List<DnsZone>();
         var notFoundZoneDnsNames = new List<string>();
@@ -37,10 +38,11 @@ public partial class DnsChallengeActivities(
             var identifier = dnsName.StartsWith("*.", StringComparison.Ordinal) ? dnsName[2..] : dnsName;
             var challengeRecordName = $"_acme-challenge.{identifier}";
 
-            // Always select the zone for the actual challenge record, not the
-            // certificate identifier. This works for ordinary zones, CNAME
-            // aliases, and separately NS-delegated _acme-challenge zones.
-            var zone = zones.FindDnsZone(challengeRecordName);
+            // An acme-dns registration covers one domain and its wildcard. Other providers
+            // match the full record name so separately delegated _acme-challenge zones take precedence.
+            var zone = provider is AcmeDnsProvider
+                ? zones.FirstOrDefault(x => string.Equals(x.Name, identifier, StringComparison.OrdinalIgnoreCase))
+                : zones.FindDnsZone(challengeRecordName);
 
             if (zone is null)
             {

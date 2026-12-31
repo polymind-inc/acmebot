@@ -30,6 +30,13 @@ public class AcmeDnsProvider : IDnsProvider
             throw new InvalidOperationException($"AcmeDns zone names must be unique. Duplicates: {string.Join(", ", duplicateZoneNames)}.");
         }
 
+        var sharedRegistration = options.Zones.GroupBy(x => x.Subdomain, StringComparer.OrdinalIgnoreCase)
+                                              .FirstOrDefault(group => group.Count() > 1);
+        if (sharedRegistration is not null)
+        {
+            throw new InvalidOperationException($"Configure a unique acme-dns Subdomain for each zone. Conflicting zones: {string.Join(", ", sharedRegistration.Select(x => x.Name))}.");
+        }
+
         _zoneOptions = normalizedZones.ToDictionary(x => x.Name, x => x.Options, StringComparer.OrdinalIgnoreCase);
         _acmeDnsClient = new AcmeDnsClient(options.Endpoint, handler);
         PropagationDelay = TimeSpan.FromSeconds(options.PropagationSeconds);

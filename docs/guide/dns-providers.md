@@ -70,7 +70,7 @@ Acmebot__AcmeDns__Zones__0__Password=<registration-password>
 
 Select `acme-dns` as the DNS provider. `Name` is the domain being validated, without `_acme-challenge` or a wildcard prefix. Unicode and punycode names are accepted; names must be unique regardless of case or representation. `Subdomain` is the registration's identifier, not its full DNS name.
 
-Add further mappings at `Zones__1`, `Zones__2`, and so on. For a child domain such as `www.example.com`, configure its own mapping and `_acme-challenge.www.example.com` CNAME. Acmebot rejects child records without a matching mapping before updating the parent registration.
+Add further mappings at `Zones__1`, `Zones__2`, and so on. For a child domain such as `www.example.com`, configure its own mapping and `_acme-challenge.www.example.com` CNAME. Each mapping requires a separate acme-dns registration with a unique `Subdomain`. Acmebot checks for an exact mapping before creating an ACME order. A domain and its wildcard use the same mapping.
 
 acme-dns retains two rotating TXT values, so a domain and its wildcard can be validated together. Acmebot rejects more than two distinct TXT values in one update operation before writing any values. Avoid concurrent certificate operations sharing a registration, because later updates can replace values still needed by another operation.
 
