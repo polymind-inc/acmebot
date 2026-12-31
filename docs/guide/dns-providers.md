@@ -5,13 +5,16 @@ description: "Automate ACME DNS-01 validation from Azure with Azure DNS, Cloudfl
 
 # DNS Providers
 
-Acmebot uses ACME DNS-01 validation. When the CA requires validation, Acmebot creates one or more `_acme-challenge` TXT records, waits for propagation, asks the ACME server to validate them, and then deletes the records.
+Acmebot uses ACME DNS-01 validation. When the CA requires validation, Acmebot creates one or more `_acme-challenge` TXT records, waits for propagation, asks the ACME server to validate them, and then removes the records when the provider supports deletion.
 
 For DNS-01 validation, configure at least one DNS provider under the `Acmebot` configuration section. No provider is needed if every certificate uses [prevalidated authorization](../reference/api#using-prevalidated-authorization).
 
 ## Provider Selection
 
-When a certificate is issued, Acmebot lists zones from the configured providers and finds the most specific zone that matches each requested DNS name.
+For direct DNS integrations, Acmebot finds the most specific zone that covers each challenge record. If you want to keep your primary DNS credentials outside Acmebot, you have two other options.
+
+- Use [acme-dns](#acme-dns) to delegate individual challenge records with CNAMEs. Acmebot updates only the registrations you configure.
+- Use [Custom DNS](#custom-dns) to let your own HTTP service list zones and manage TXT records.
 
 Every DNS-01 certificate request must specify `dnsProviderName`. Choose the provider explicitly in the dashboard or pass it with `--dns-provider` when using the CLI.
 
@@ -25,20 +28,20 @@ Recommended practices:
 - Scope credentials to the exact zones Acmebot manages.
 - Store secret values in Key Vault and use App Service Key Vault references when your operations model supports it.
 - Restart the Function App after rotating provider credentials.
-- Load DNS zones from the dashboard after rotation to confirm the new credential works before revoking the old one.
+- For providers that query a zone API, reload zones in the dashboard after rotating credentials. For acme-dns, the dashboard lists local mappings, so verify the new credentials with a test issuance.
 
 Reference: [Use Key Vault references in App Service and Azure Functions](https://learn.microsoft.com/azure/app-service/app-service-key-vault-references)
 
 ## Supported Providers
 
+The following providers support direct updates to your DNS zones. For acme-dns and Custom DNS, see [Other DNS Integrations](#other-dns-integrations).
+
 | Provider | App setting section | Required settings | Propagation delay |
 | --- | --- | --- | --- |
-| [acme-dns](#acme-dns) | `Acmebot__AcmeDns` | `Endpoint`, `Zones` (domain mappings and registration credentials) | 30 seconds (configurable via `PropagationSeconds`) |
 | [Akamai Edge DNS](#akamai-edge-dns) | `Acmebot__Akamai` | `Host`, `ClientToken`, `ClientSecret`, `AccessToken` | 120 seconds |
 | [Azure DNS](#azure-dns) | `Acmebot__AzureDns` | `SubscriptionId` | 10 seconds |
 | [Azure Private DNS](#azure-private-dns) | `Acmebot__AzurePrivateDns` | `SubscriptionId` | 10 seconds |
 | [Cloudflare](#cloudflare) | `Acmebot__Cloudflare` | `ApiToken` | 10 seconds |
-| [Custom DNS](#custom-dns) | `Acmebot__CustomDns` | `Endpoint`, `ApiKey` | 180 seconds (configurable via `PropagationSeconds`) |
 | [DNS Made Easy](#dns-made-easy) | `Acmebot__DnsMadeEasy` | `ApiKey`, `SecretKey` | 30 seconds |
 | [Gandi LiveDNS](#gandi-livedns) | `Acmebot__GandiLiveDns` | `ApiKey` | 300 seconds |
 | [GoDaddy](#godaddy) | `Acmebot__GoDaddy` | `ApiKey`, `ApiSecret` | 600 seconds |
@@ -52,33 +55,6 @@ Reference: [Use Key Vault references in App Service and Azure Functions](https:/
 | [UnitedDomains](#uniteddomains) | `Acmebot__UnitedDomains` | `ApiKey` | 60 seconds |
 
 Propagation delay is the initial wait before Acmebot begins querying DNS for the expected TXT record. After that wait, Acmebot checks up to 12 times with [increasing delays](./troubleshooting#operation-remains-pending) and fails the operation if the record is still not visible.
-
-## acme-dns
-
-Use [acme-dns](https://github.com/acme-dns/acme-dns) for CNAME-based DNS-01 delegation. Register with your acme-dns server first, then create a CNAME from `_acme-challenge.example.com` to the registration response's `fulldomain`. Acmebot does not register accounts or create these CNAME records.
-
-Use the registration credentials for each delegated domain. See [acme-dns settings](../reference/configuration#acme-dns) for each value.
-
-```text
-Acmebot__AcmeDns__Endpoint=https://auth.example.net/
-Acmebot__AcmeDns__PropagationSeconds=30
-Acmebot__AcmeDns__Zones__0__Name=example.com
-Acmebot__AcmeDns__Zones__0__Subdomain=<registration-subdomain>
-Acmebot__AcmeDns__Zones__0__Username=<registration-username>
-Acmebot__AcmeDns__Zones__0__Password=<registration-password>
-```
-
-In the dashboard, choose **TXT record** and select the mapped domain under **acme-dns**. The **CNAME alias** mode generates a new alias, so it excludes acme-dns. With the CLI, use `--dns-provider acme-dns` and omit `--dns-alias` for this setup.
-
-`Name` is the domain being validated, without `_acme-challenge` or a wildcard prefix. Unicode and punycode names are accepted; names must be unique regardless of case or representation. `Subdomain` is the registration's identifier, not its full DNS name.
-
-Add further mappings at `Zones__1`, `Zones__2`, and so on. For a child domain such as `www.example.com`, configure its own mapping and `_acme-challenge.www.example.com` CNAME. Each mapping requires a separate acme-dns registration with a unique `Subdomain`. Acmebot checks for an exact mapping before creating an ACME order. A domain and its wildcard use the same mapping.
-
-If you explicitly set `dnsAlias` through the API or `--dns-alias` through the CLI, the alias must match a configured mapping. All names then share one registration. Acmebot accepts at most two distinct certificate DNS names in that case, even when the CA could reuse valid authorizations.
-
-acme-dns retains two rotating TXT values, so a domain and its wildcard can be validated together. Acmebot waits one second before writing a pair so an immediate retry can update both records. Acmebot rejects more than two distinct TXT values in one update operation before writing any values. Avoid concurrent certificate operations sharing a registration, because later updates can replace values still needed by another operation.
-
-Cleanup is a no-op because the acme-dns API has no record deletion operation. Subsequent updates replace old challenge values.
 
 ## Akamai Edge DNS
 
@@ -171,55 +147,6 @@ Acmebot__Cloudflare__ApiToken=<api-token>
 ```
 
 Scope the token to the exact zones Acmebot manages.
-
-## Custom DNS
-
-Use Custom DNS when your DNS platform is not directly supported or when you want Acmebot to call an internal DNS automation service.
-
-See [Custom DNS settings](../reference/configuration#custom-dns) for each value.
-
-```text
-Acmebot__CustomDns__Endpoint=https://dns-api.example.com/
-Acmebot__CustomDns__ApiKey=<api-key>
-Acmebot__CustomDns__ApiKeyHeaderName=X-Api-Key
-Acmebot__CustomDns__PropagationSeconds=180
-```
-
-Acmebot sends `ApiKey` in the header named by `ApiKeyHeaderName` with every request. The endpoint must implement this contract:
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/zones` | Return zones Acmebot can manage. |
-| `PUT` | `/zones/{zoneId}/records/{recordName}` | Create or replace a TXT record. |
-| `DELETE` | `/zones/{zoneId}/records/{recordName}` | Delete the TXT record. |
-
-`GET /zones` returns an array. Acmebot uses `id` as `{zoneId}` in record requests. `nameServers` is optional; when present, Acmebot checks that the zone is delegated to those name servers.
-
-```json
-[
-  {
-    "id": "example.com",
-    "name": "example.com",
-    "nameServers": ["ns1.example.net", "ns2.example.net"]
-  }
-]
-```
-
-`{recordName}` is the fully qualified record name without a trailing dot, such as `_acme-challenge.www.example.com`. `PUT` receives:
-
-```json
-{
-  "type": "TXT",
-  "ttl": 60,
-  "values": ["challenge-value-1", "challenge-value-2"]
-}
-```
-
-Implement record requests as follows:
-
-- Publish every item in `values` as a separate TXT value under the same name. A certificate for both `example.com` and `*.example.com` needs two values.
-- Return a `2xx` status only after the change is accepted. Acmebot ignores the response body, does not follow redirects, and treats any other status as a failure.
-- Accept `DELETE` for a record that does not exist. Acmebot sends `DELETE` before each `PUT` to clear old values, and accepts either a `2xx` or `404` response.
 
 ## DNS Made Easy
 
@@ -430,6 +357,89 @@ See [UnitedDomains settings](../reference/configuration#uniteddomains) for each 
 ```text
 Acmebot__UnitedDomains__ApiKey=<api-key>
 ```
+
+## Other DNS Integrations
+
+| Provider | App setting section | Required settings | Propagation delay |
+| --- | --- | --- | --- |
+| [acme-dns](#acme-dns) | `Acmebot__AcmeDns` | `Endpoint`, `Zones` (domain mappings and registration credentials) | 30 seconds (configurable via `PropagationSeconds`) |
+| [Custom DNS](#custom-dns) | `Acmebot__CustomDns` | `Endpoint`, `ApiKey` | 180 seconds (configurable via `PropagationSeconds`) |
+
+### acme-dns
+
+Use [acme-dns](https://github.com/acme-dns/acme-dns) for CNAME-based DNS-01 delegation. Register with your acme-dns server first, then create a CNAME from `_acme-challenge.example.com` to the registration response's `fulldomain`. Acmebot does not register accounts or create these CNAME records.
+
+Configure each delegated domain with its own registration credentials. See [acme-dns settings](../reference/configuration#acme-dns) for each value.
+
+```text
+Acmebot__AcmeDns__Endpoint=https://auth.example.net/
+Acmebot__AcmeDns__PropagationSeconds=30
+Acmebot__AcmeDns__Zones__0__Name=example.com
+Acmebot__AcmeDns__Zones__0__Subdomain=<registration-subdomain>
+Acmebot__AcmeDns__Zones__0__Username=<registration-username>
+Acmebot__AcmeDns__Zones__0__Password=<registration-password>
+```
+
+In the dashboard, choose **TXT record** and select the mapped domain under **acme-dns**. The **CNAME alias** mode generates a new alias, so it excludes acme-dns. With the CLI, use `--dns-provider acme-dns` and omit `--dns-alias` for this setup.
+
+`Name` is the domain being validated, without `_acme-challenge` or a wildcard prefix. Acmebot accepts Unicode and punycode and treats equivalent names as duplicates regardless of case. For `Subdomain`, use the registration response's `subdomain` field.
+
+Add further mappings at `Zones__1`, `Zones__2`, and so on. For a child domain such as `www.example.com`, configure its own mapping and `_acme-challenge.www.example.com` CNAME. Each mapping requires a separate acme-dns registration with a unique `Subdomain`. Acmebot checks for an exact mapping before creating an ACME order. A domain and its wildcard use the same mapping.
+
+If you explicitly set `dnsAlias` through the API or `--dns-alias` through the CLI, the alias must match a configured mapping. All names then share one registration. Acmebot accepts at most two distinct certificate DNS names in that case, even when the CA could reuse valid authorizations.
+
+acme-dns retains two rotating TXT values, so a domain and its wildcard can be validated together. Acmebot waits one second before writing a pair so an immediate retry can update both records. Acmebot rejects more than two distinct TXT values in one update operation before writing any values. Avoid concurrent certificate operations sharing a registration, because later updates can replace values still needed by another operation.
+
+The acme-dns API does not support deletion. Each subsequent update replaces the oldest TXT value.
+
+### Custom DNS
+
+Use Custom DNS when your DNS platform is not directly supported or when you want Acmebot to call an internal DNS automation service.
+
+See [Custom DNS settings](../reference/configuration#custom-dns) for each value.
+
+```text
+Acmebot__CustomDns__Endpoint=https://dns-api.example.com/
+Acmebot__CustomDns__ApiKey=<api-key>
+Acmebot__CustomDns__ApiKeyHeaderName=X-Api-Key
+Acmebot__CustomDns__PropagationSeconds=180
+```
+
+Acmebot sends `ApiKey` in the header named by `ApiKeyHeaderName` with every request. The endpoint must implement this contract:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/zones` | Return zones Acmebot can manage. |
+| `PUT` | `/zones/{zoneId}/records/{recordName}` | Create or replace a TXT record. |
+| `DELETE` | `/zones/{zoneId}/records/{recordName}` | Delete the TXT record. |
+
+`GET /zones` returns an array. Acmebot uses `id` as `{zoneId}` in record requests. `nameServers` is optional; when present, Acmebot checks that the zone is delegated to those name servers.
+
+```json
+[
+  {
+    "id": "example.com",
+    "name": "example.com",
+    "nameServers": ["ns1.example.net", "ns2.example.net"]
+  }
+]
+```
+
+`{recordName}` is the fully qualified record name without a trailing dot, such as `_acme-challenge.www.example.com`. `PUT` receives:
+
+```json
+{
+  "type": "TXT",
+  "ttl": 60,
+  "values": ["challenge-value-1", "challenge-value-2"]
+}
+```
+
+Implement record requests as follows:
+
+- Publish every item in `values` as a separate TXT value under the same name. A certificate for both `example.com` and `*.example.com` needs two values.
+- Return a `2xx` status only after the change is accepted. Acmebot ignores the response body, does not follow redirects, and treats any other status as a failure.
+- Accept `DELETE` for a record that does not exist. Acmebot sends `DELETE` before each `PUT` to clear old values, and accepts either a `2xx` or `404` response.
 
 ## Troubleshooting
 
