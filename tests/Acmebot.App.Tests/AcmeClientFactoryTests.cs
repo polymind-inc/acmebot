@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 using Acmebot.Acme;
@@ -95,7 +96,7 @@ public sealed class AcmeClientFactoryTests
     {
         using var state = new TestStateDirectory();
         var store = new FailingAccountStore(new FileSystemAcmeStateStore(state.Path));
-        using var handler = new AccountHandler();
+        using var handler = new AccountHandler { VerifyEs384Signatures = true };
         using var httpClient = new HttpClient(handler);
         using var factory = CreateFactory(store, httpClient);
 
@@ -104,8 +105,7 @@ public sealed class AcmeClientFactoryTests
         var persisted = await store.LoadAsync<AccountKey>("account_key.json", TestContext.Current.CancellationToken);
         Assert.NotNull(persisted);
         Assert.Equal("ES384", persisted.KeyType);
-        using var jwk = JsonDocument.Parse(Assert.Single(handler.RegistrationKeys));
-        Assert.Equal("P-384", jwk.RootElement.GetProperty("crv").GetString());
+        Assert.Single(handler.RegistrationKeys);
         Assert.False(File.Exists(System.IO.Path.Combine(state.Path, "account.json")));
 
         var context = await factory.CreateClientAsync(TestContext.Current.CancellationToken);
@@ -436,10 +436,34 @@ public sealed class AcmeClientFactoryTests
     private sealed class AccountHandler : HttpMessageHandler
     {
         public bool PauseRegistration { get; init; }
+        public bool VerifyEs384Signatures { get; init; }
         public int RegistrationCount;
         public List<string> RegistrationKeys { get; } = [];
         public TaskCompletionSource Registering { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Proceed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        private static void VerifyEs384Signature(JsonElement message, JsonElement header)
+        {
+            Assert.Equal("ES384", header.GetProperty("alg").GetString());
+            var jwk = header.GetProperty("jwk");
+            Assert.Equal("EC", jwk.GetProperty("kty").GetString());
+            Assert.Equal("P-384", jwk.GetProperty("crv").GetString());
+
+            using var key = ECDsa.Create(new ECParameters
+            {
+                Curve = ECCurve.NamedCurves.nistP384,
+                Q = new ECPoint
+                {
+                    X = Base64Url.DecodeFromChars(jwk.GetProperty("x").GetString()!),
+                    Y = Base64Url.DecodeFromChars(jwk.GetProperty("y").GetString()!)
+                }
+            });
+
+            var signingInput = Encoding.ASCII.GetBytes($"{message.GetProperty("protected").GetString()}.{message.GetProperty("payload").GetString()}");
+            var signature = Base64Url.DecodeFromChars(message.GetProperty("signature").GetString()!);
+            Assert.Equal(96, signature.Length);
+            Assert.True(key.VerifyData(signingInput, signature, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -460,6 +484,11 @@ public sealed class AcmeClientFactoryTests
                     var message = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
                     using (var header = JsonDocument.Parse(Base64Url.DecodeFromChars(message.GetProperty("protected").GetString()!)))
                     {
+                        if (VerifyEs384Signatures)
+                        {
+                            VerifyEs384Signature(message, header.RootElement);
+                        }
+
                         RegistrationKeys.Add(header.RootElement.GetProperty("jwk").GetRawText());
                     }
 
