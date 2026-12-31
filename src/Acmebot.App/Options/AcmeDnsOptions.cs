@@ -6,7 +6,7 @@ public class AcmeDnsOptions
 
     public required string Endpoint { get; set; }
 
-    public required AcmeDnsZoneOptions[] Zones { get; set; }
+    public AcmeDnsZoneOptions[] Zones { get; set; } = [];
 }
 
 public class AcmeDnsZoneOptions

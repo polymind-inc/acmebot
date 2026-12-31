@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Text.Json;
 
+using Acmebot.App.Extensions;
 using Acmebot.App.Options;
 using Acmebot.App.Providers;
 
@@ -83,6 +84,41 @@ public sealed class AcmeDnsProviderTests
         Assert.Equal(HttpStatusCode.Forbidden, exception.StatusCode);
         Assert.Single(handler.Requests);
         Assert.True(Assert.Single(handler.Responses).IsDisposed);
+    }
+
+    [Fact]
+    public async Task CreateTxtRecordAsync_RejectsUnmappedChildBeforeUpdatingParent()
+    {
+        using var handler = new RecordingHandler();
+        var provider = new AcmeDnsProvider(CreateOptions("example.com"), handler);
+        var zones = await provider.ListZonesAsync(TestContext.Current.CancellationToken);
+        var zone = zones.FindDnsZone("_acme-challenge.www.example.com");
+
+        Assert.NotNull(zone);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provider.CreateTxtRecordAsync(zone, "_acme-challenge.www", ["token"], TestContext.Current.CancellationToken));
+
+        Assert.Contains("www.example.com", exception.Message);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task CreateTxtRecordAsync_UsesChildRegistrationWhenBothZonesMatch()
+    {
+        using var handler = new RecordingHandler();
+        var options = CreateOptions("example.com", "www.example.com");
+        options.Zones[1].Subdomain = "child";
+        options.Zones[1].Username = "child-user";
+        var provider = new AcmeDnsProvider(options, handler);
+        var zones = await provider.ListZonesAsync(TestContext.Current.CancellationToken);
+        var zone = zones.FindDnsZone("_acme-challenge.www.example.com");
+
+        Assert.NotNull(zone);
+        await provider.CreateTxtRecordAsync(zone, "_acme-challenge", ["token"], TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("child", request.Subdomain);
+        Assert.Equal("child-user", request.Username);
     }
 
     private static AcmeDnsOptions CreateOptions(params string[] names) => new()

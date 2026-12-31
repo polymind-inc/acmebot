@@ -44,7 +44,7 @@ public class AcmeDnsProvider : IDnsProvider
         IReadOnlyList<DnsZone> zones = _zoneOptions.Values
                                                     .Select(x => new DnsZone
                                                     {
-                                                        Id = x.Subdomain,
+                                                        Id = x.Name,
                                                         Name = x.Name
                                                     })
                                                     .ToArray();
@@ -54,6 +54,12 @@ public class AcmeDnsProvider : IDnsProvider
 
     public async Task CreateTxtRecordAsync(DnsZone zone, string relativeRecordName, string[] values, CancellationToken cancellationToken = default)
     {
+        // A registration controls one delegated record, even when suffix matching found a parent zone.
+        if (!string.Equals(relativeRecordName, "_acme-challenge", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Configure a separate acme-dns mapping for '{relativeRecordName}.{zone.Name}'.");
+        }
+
         if (!_zoneOptions.TryGetValue(zone.Name, out var zoneOption))
         {
             throw new InvalidOperationException($"No acme-dns configuration was found for zone '{zone.Name}'.");

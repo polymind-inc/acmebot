@@ -10,6 +10,13 @@ internal static class ConfigurationSnapshot
     {
         var providers = new List<ConfigurationSectionItem>();
 
+        if (options.AcmeDns is { } acmeDns)
+        {
+            Add("acme-dns", Text("Endpoint", DisplayUrl(acmeDns.Endpoint)),
+                Text("Configured zones", acmeDns.Zones.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Text("Propagation delay (seconds)", acmeDns.PropagationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
         if (options.Akamai is { } akamai)
         {
             Add("Akamai Edge DNS", Text("Endpoint", DisplayUrl($"https://{akamai.Host}")), Secret("Client token", akamai.ClientToken), Secret("Client secret", akamai.ClientSecret), Secret("Access token", akamai.AccessToken));

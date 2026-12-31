@@ -57,7 +57,7 @@ Propagation delay is the initial wait before Acmebot begins querying DNS for the
 
 Use [acme-dns](https://github.com/acme-dns/acme-dns) for CNAME-based DNS-01 delegation. Register with your acme-dns server first, then create a CNAME from `_acme-challenge.example.com` to the registration response's `fulldomain`. Acmebot does not register accounts or create these CNAME records.
 
-Configure each delegated domain as a zone using its registration credentials:
+Use the registration credentials for each delegated domain. See [acme-dns settings](../reference/configuration#acme-dns) for each value.
 
 ```text
 Acmebot__AcmeDns__Endpoint=https://auth.example.net/
@@ -70,7 +70,7 @@ Acmebot__AcmeDns__Zones__0__Password=<registration-password>
 
 Select `acme-dns` as the DNS provider. `Name` is the domain being validated, without `_acme-challenge` or a wildcard prefix. Unicode and punycode names are accepted; names must be unique regardless of case or representation. `Subdomain` is the registration's identifier, not its full DNS name.
 
-Add further mappings at `Zones__1`, `Zones__2`, and so on. For a child domain such as `www.example.com`, configure its own mapping and `_acme-challenge.www.example.com` CNAME. Each mapping sends updates to its configured acme-dns registration.
+Add further mappings at `Zones__1`, `Zones__2`, and so on. For a child domain such as `www.example.com`, configure its own mapping and `_acme-challenge.www.example.com` CNAME. Acmebot rejects child records without a matching mapping before updating the parent registration.
 
 acme-dns retains two rotating TXT values, so a domain and its wildcard can be validated together. Acmebot rejects more than two distinct TXT values in one update operation before writing any values. Avoid concurrent certificate operations sharing a registration, because later updates can replace values still needed by another operation.
 
