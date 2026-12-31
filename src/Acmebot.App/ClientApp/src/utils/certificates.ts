@@ -1,7 +1,23 @@
 import { toASCII, toUnicode } from 'punycode/';
 import { getDomain } from 'tldts';
 
-import type { CertificateCategory, CertificateItem, CertificateStatusKind, DnsZoneGroup } from '@/api/types';
+import type { CertificateCategory, CertificateItem, CertificateStatusKind, DnsZoneGroup, KeyCurveName, KeyType } from '@/api/types';
+
+interface KeyOptions {
+  keyType: KeyType;
+  keySize: number;
+  keyCurveName: KeyCurveName;
+}
+
+export const defaultKeyOptions: Readonly<KeyOptions> = {
+  keyType: 'RSA',
+  keySize: 2048,
+  keyCurveName: 'P-384',
+};
+
+export function getIssueKeyPolicy({ keyType, keySize, keyCurveName }: KeyOptions) {
+  return keyType === 'RSA' ? { keyType, keySize } : { keyType, keyCurveName };
+}
 
 export interface CertificateStatus {
   kind: CertificateStatusKind;

@@ -2,8 +2,8 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { CirclePlus, KeyRound, ShieldPlus, Tag, X } from 'lucide-vue-next';
 
-import { ecKeyCurves, rsaKeySizes, type CertificatePolicyItem, type DnsZoneGroup, type KeyCurveName, type KeyType, type SelectableDnsZone } from '@/api/types';
-import { displayDnsName } from '@/utils/certificates';
+import { ecKeyCurves, rsaKeySizes, type CertificatePolicyItem, type DnsZoneGroup, type SelectableDnsZone } from '@/api/types';
+import { defaultKeyOptions, displayDnsName, getIssueKeyPolicy } from '@/utils/certificates';
 import { createCertificateName, createDelegatedDnsAlias, getNsDelegatedDnsNames } from '@/utils/dnsNames';
 
 import AdvancedCertificateOptions from './AdvancedCertificateOptions.vue';
@@ -43,9 +43,7 @@ const keyOptionList = new Intl.ListFormat('en', { type: 'disjunction' });
 function createAdvancedOptions() {
   return {
     certificateName: '',
-    keyType: 'RSA' as KeyType,
-    keySize: 2048,
-    keyCurveName: 'P-256' as KeyCurveName,
+    ...defaultKeyOptions,
     reuseKey: false,
     profile: '',
     tags: [] as CertificateTagInput[],
@@ -247,16 +245,10 @@ function submit(): void {
     dnsNames: form.dnsNames,
     dnsProviderName: form.dnsProviderName,
     certificateName: effectiveCertificateName.value,
-    keyType: form.keyType,
+    ...getIssueKeyPolicy(form),
     reuseKey: form.useAdvancedOptions ? form.reuseKey : false,
     dnsAlias: dnsAlias || undefined,
   };
-
-  if (form.keyType === 'RSA') {
-    policy.keySize = form.keySize;
-  } else {
-    policy.keyCurveName = form.keyCurveName;
-  }
 
   if (form.useAdvancedOptions && tagCount.value > 0) {
     policy.tags = tagValidation.value.tags;

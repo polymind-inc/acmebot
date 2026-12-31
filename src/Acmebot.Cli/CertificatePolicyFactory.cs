@@ -5,6 +5,8 @@ namespace Acmebot.Cli;
 
 internal static partial class CertificatePolicyFactory
 {
+    internal const string DefaultEcKeyCurve = "P-384";
+
     private static readonly IdnMapping s_idnMapping = new();
     private static readonly HashSet<int> s_rsaKeySizes = [2048, 3072, 4096];
     private static readonly Dictionary<string, string> s_ecKeyCurves = new(StringComparer.OrdinalIgnoreCase)
@@ -106,7 +108,7 @@ internal static partial class CertificatePolicyFactory
             }
 
             keyCurveName = NormalizeEcKeyCurve(keyCurveName)
-                ?? (useDefaults ? "P-256" : throw new CliException("Option '--key-curve' is required for EC keys."));
+                ?? (useDefaults ? DefaultEcKeyCurve : throw new CliException("Option '--key-curve' is required for EC keys."));
 
             if (!s_ecKeyCurves.ContainsKey(keyCurveName))
             {
