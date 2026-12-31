@@ -283,6 +283,59 @@ public sealed class AcmebotApiClientTests
         Assert.Single(handler.Requests);
     }
 
+    [Theory]
+    [InlineData("ec", "--key-curve", "p-384", "EC", "P-384")]
+    [InlineData("EC-HSM", "--key-curve", "P-521", "EC-HSM", "P-521")]
+    [InlineData("rsa", "--key-size", "3072", "RSA", "3072")]
+    [InlineData("RSA-HSM", "--key-size", "4096", "RSA-HSM", "4096")]
+    public async Task UpdatePolicy_SendsOnlyKeySettingsWithoutPolling(string type, string option, string value, string expectedType, string expectedValue)
+    {
+        using var handler = new RecordingHandler();
+        handler.Enqueue(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var client = CreateClient(new HttpClient(handler));
+        using var output = new StringWriter();
+        var command = CommandLine.Parse(["--endpoint", "https://acmebot.example", "certificate", "update-policy", "example-com", "--key-type", type, option, value, "--json"]);
+
+        var result = await CliApplication.RunCommandAsync(command, CliOptions.Create(command), client, output, TextWriter.Null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCodes.Success, result);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Patch, request.Method);
+        Assert.Equal(new Uri("https://acmebot.example/api/certificates/example-com/policy"), request.RequestUri);
+        Assert.Equal("Bearer", request.AuthorizationScheme);
+        using var body = JsonDocument.Parse(request.Content!);
+        Assert.Equal(2, body.RootElement.EnumerateObject().Count());
+        Assert.Equal(expectedType, body.RootElement.GetProperty("keyType").GetString());
+        if (option == "--key-size")
+        {
+            Assert.Equal(expectedValue, body.RootElement.GetProperty("keySize").GetRawText());
+        }
+        else
+        {
+            Assert.Equal(expectedValue, body.RootElement.GetProperty("keyCurveName").GetString());
+        }
+
+        using var response = JsonDocument.Parse(output.ToString());
+        Assert.Equal("example-com", response.RootElement.GetProperty("certificateName").GetString());
+        Assert.Equal("policy updated", response.RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task UpdatePolicy_WhenKeyReuseIsEnabled_ReportsConflictWithoutRetry()
+    {
+        using var handler = new RecordingHandler();
+        handler.Enqueue(_ => CreateJsonResponse(HttpStatusCode.Conflict, new { detail = "Cannot change policy while key reuse is enabled." }));
+        using var client = CreateClient(new HttpClient(handler));
+        var command = CommandLine.Parse(["--endpoint", "https://acmebot.example", "certificate", "update-policy", "example-com", "--key-type", "EC", "--key-curve", "P-384"]);
+
+        var exception = await Assert.ThrowsAsync<AcmebotApiException>(() =>
+            CliApplication.RunCommandAsync(command, CliOptions.Create(command), client, TextWriter.Null, TextWriter.Null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(HttpStatusCode.Conflict, exception.StatusCode);
+        Assert.Contains("key reuse is enabled", exception.Message);
+        Assert.Single(handler.Requests);
+    }
+
     private static AcmebotApiClient CreateClient(HttpClient httpClient)
     {
         return new AcmebotApiClient(

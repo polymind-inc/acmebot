@@ -38,6 +38,17 @@ internal sealed class AcmebotApiClient(HttpClient httpClient, Uri endpoint, Toke
         return await StartOperationAsync(request, cancellationToken);
     }
 
+    public async Task UpdateCertificatePolicyAsync(string certificateName, CertificateKeyPolicy policy, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Patch, BuildUri($"api/certificates/{Uri.EscapeDataString(certificateName)}/policy"))
+        {
+            Content = JsonContent.Create(policy, options: s_jsonOptions)
+        };
+        using var response = await SendAsync(request, cancellationToken);
+
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task<Uri> RenewCertificateAsync(string certificateName, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, BuildUri($"api/certificates/{Uri.EscapeDataString(certificateName)}/renew"));

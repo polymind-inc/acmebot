@@ -13,6 +13,7 @@ internal static class HelpText
         await writer.WriteLineAsync("  acmebot account show [options]");
         await writer.WriteLineAsync("  acmebot certificate list [options]");
         await writer.WriteLineAsync("  acmebot certificate issue --dns-name <name> [options]");
+        await writer.WriteLineAsync("  acmebot certificate update-policy <certificate-name> --key-type <type> (--key-size <size> | --key-curve <curve>)");
         await writer.WriteLineAsync("  acmebot certificate renew <certificate-name> [options]");
         await writer.WriteLineAsync("  acmebot certificate revoke <certificate-name> [options]");
         await writer.WriteLineAsync("  acmebot dns-zone list [options]");
@@ -32,6 +33,10 @@ internal static class HelpText
         await writer.WriteLineAsync("  --json                                 Shortcut for --format json.");
         await writer.WriteLineAsync("  --poll-interval <seconds>              Operation polling interval. Default: 5.");
         await writer.WriteLineAsync("  --timeout <seconds>                    Operation wait timeout. Default: 1800.");
+        await writer.WriteLineAsync();
+        await writer.WriteLineAsync("Certificate update-policy:");
+        await writer.WriteLineAsync("  Set the key for future renewals. Specify the RSA size or EC curve explicitly using the values below.");
+        await writer.WriteLineAsync("  Key reuse must not be enabled. Keep the existing HSM protection.");
         await writer.WriteLineAsync();
         await writer.WriteLineAsync("Certificate issue options:");
         await writer.WriteLineAsync("  --name <value>                         Key Vault certificate name. Defaults to the first DNS name.");

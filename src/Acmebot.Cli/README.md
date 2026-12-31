@@ -12,6 +12,7 @@ acmebot account show --json
 acmebot certificate list --json
 acmebot dns-zone list
 acmebot certificate issue --dns-name "*.example.com" --dns-provider "Azure DNS"
+acmebot certificate update-policy wildcard-example-com --key-type EC --key-curve P-384
 acmebot certificate renew wildcard-example-com
 acmebot certificate revoke wildcard-example-com
 ```
