@@ -72,6 +72,8 @@ The v5 deployment template creates the `acmebot-state` container. Both configura
 
 When several workers start at the same time, a lock scoped to the endpoint host lets one worker create the ACME account while the others wait and reuse it.
 
+Versions using the previous account lock cannot coordinate with workers using shared Blob leases. During an [upgrade or rollback](../guide/deployment#updating-an-existing-deployment), let active operations finish and stop old workers before starting the replacement version.
+
 The file system store uses fixed filenames directly under the endpoint directory. Limit write access to this directory, its contents, and its ancestors to trusted principals.
 
 ## Identity

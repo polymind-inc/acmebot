@@ -7,7 +7,10 @@ namespace Acmebot.App.Services;
 
 internal sealed partial class BlobDistributedLock : IDistributedLock
 {
+    internal static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan s_renewalInterval = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan s_renewalTimeout = TimeSpan.FromSeconds(20);
+    internal static TimeSpan AcquisitionBudget => LeaseDuration - s_renewalInterval - s_renewalTimeout;
 
     private readonly BlobLeaseClient _leaseClient;
     private readonly ILogger _logger;
@@ -25,7 +28,7 @@ internal sealed partial class BlobDistributedLock : IDistributedLock
         _logger = logger;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _operationCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _renewalTask = RenewAsync(renewalInterval ?? TimeSpan.FromSeconds(20));
+        _renewalTask = RenewAsync(renewalInterval ?? s_renewalInterval);
     }
 
     public CancellationToken CancellationToken => _operationCancellation.Token;
@@ -64,7 +67,7 @@ internal sealed partial class BlobDistributedLock : IDistributedLock
         {
             try
             {
-                await ReleaseLeaseAsync();
+                await ReleaseLeaseAsync(_leaseClient);
             }
             catch (Exception releaseFailure) when (renewalFailure is not null)
             {
@@ -73,13 +76,13 @@ internal sealed partial class BlobDistributedLock : IDistributedLock
         }
     }
 
-    private async Task ReleaseLeaseAsync()
+    internal static async Task ReleaseLeaseAsync(BlobLeaseClient leaseClient)
     {
         try
         {
             // Cleanup must still run when the caller or lease-loss token has been cancelled.
             using var releaseTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await _leaseClient.ReleaseAsync(cancellationToken: releaseTimeout.Token);
+            await leaseClient.ReleaseAsync(cancellationToken: releaseTimeout.Token);
         }
         catch (Exception ex) when (ex is RequestFailedException or OperationCanceledException)
         {

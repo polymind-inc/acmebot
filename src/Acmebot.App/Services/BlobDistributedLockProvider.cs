@@ -9,8 +9,11 @@ namespace Acmebot.App.Services;
 
 internal sealed class BlobDistributedLockProvider(
     BlobContainerClient containerClient,
-    ILogger<BlobDistributedLockProvider> logger) : IDistributedLockProvider
+    ILogger<BlobDistributedLockProvider> logger,
+    TimeProvider? timeProvider = null) : IDistributedLockProvider
 {
+    private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
     public async Task<IDistributedLock> AcquireAsync(string name, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -37,9 +40,17 @@ internal sealed class BlobDistributedLockProvider(
 
             try
             {
-                await leaseClient.AcquireAsync(TimeSpan.FromSeconds(60), cancellationToken: cancellationToken);
+                var startedAt = _clock.GetTimestamp();
+                await leaseClient.AcquireAsync(BlobDistributedLock.LeaseDuration, cancellationToken: cancellationToken);
 
-                return new BlobDistributedLock(leaseClient, logger, cancellationToken);
+                // Reserve enough time for the first renewal and its timeout, even if the response was delayed.
+                if (_clock.GetElapsedTime(startedAt) >= BlobDistributedLock.AcquisitionBudget)
+                {
+                    await BlobDistributedLock.ReleaseLeaseAsync(leaseClient);
+                    throw new TimeoutException("The Blob lease acquisition response arrived too late to safely start work.");
+                }
+
+                return new BlobDistributedLock(leaseClient, logger, cancellationToken, timeProvider: _clock);
             }
             catch (RequestFailedException ex) when (ex.ErrorCode == BlobErrorCode.LeaseAlreadyPresent ||
                                                     ex.ErrorCode == BlobErrorCode.LeaseIsBreakingAndCannotBeAcquired)

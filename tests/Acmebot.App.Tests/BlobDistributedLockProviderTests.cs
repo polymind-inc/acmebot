@@ -72,13 +72,39 @@ public sealed class BlobDistributedLockProviderTests
         Assert.Equal(1, handler.AcquireAttempts);
     }
 
-    private static BlobDistributedLockProvider CreateProvider(HttpClient httpClient)
+    [Theory]
+    [InlineData(20)]
+    [InlineData(50)]
+    public async Task AcquireAsync_WhenResponseIsLate_ReleasesLeaseWithoutStartingWork(int delaySeconds)
+    {
+        var clock = new TestClock();
+        using var handler = new LeaseStorageHandler { OnAcquire = () => clock.Advance(TimeSpan.FromSeconds(delaySeconds)) };
+        using var httpClient = new HttpClient(handler);
+        var provider = CreateProvider(httpClient, clock);
+
+        await Assert.ThrowsAsync<TimeoutException>(async () =>
+        {
+            await using var handle = await provider.AcquireAsync("delayed", TestContext.Current.CancellationToken);
+        });
+
+        Assert.Equal(1, handler.ReleasedLeases);
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        private long _timestamp;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _timestamp;
+        public void Advance(TimeSpan elapsed) => _timestamp += elapsed.Ticks;
+    }
+
+    private static BlobDistributedLockProvider CreateProvider(HttpClient httpClient, TimeProvider? clock = null)
     {
         var clientOptions = new BlobClientOptions { Transport = new HttpClientTransport(httpClient) };
         clientOptions.Retry.MaxRetries = 0;
         var container = new BlobContainerClient(new Uri("https://storage.example/acmebot-state"), clientOptions);
 
-        return new BlobDistributedLockProvider(container, NullLogger<BlobDistributedLockProvider>.Instance);
+        return new BlobDistributedLockProvider(container, NullLogger<BlobDistributedLockProvider>.Instance, clock);
     }
 
     private sealed class LeaseStorageHandler : HttpMessageHandler
@@ -86,8 +112,11 @@ public sealed class BlobDistributedLockProviderTests
         private readonly Lock _gate = new();
         private bool _containerExists;
         private readonly Dictionary<string, string?> _leases = new();
+        private readonly List<HttpResponseMessage> _responses = [];
 
         public bool ForbidAcquire { get; init; }
+        public Action? OnAcquire { get; init; }
+        public int ReleasedLeases { get; private set; }
         public int AcquireAttempts { get; private set; }
         public int AcquiredLeases { get; private set; }
         public int CreatedBlobs => _leases.Count;
@@ -107,7 +136,7 @@ public sealed class BlobDistributedLockProviderTests
                     }
 
                     _containerExists = true;
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
+                    return Task.FromResult(CreateResponse(HttpStatusCode.Created));
                 }
 
                 LockPath = request.RequestUri.AbsolutePath;
@@ -121,7 +150,7 @@ public sealed class BlobDistributedLockProviderTests
                         return Task.FromResult(Error(HttpStatusCode.Conflict, "BlobAlreadyExists"));
                     }
 
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
+                    return Task.FromResult(CreateResponse(HttpStatusCode.Created));
                 }
 
                 switch (actions.Single())
@@ -142,25 +171,47 @@ public sealed class BlobDistributedLockProviderTests
 
                         _leases[LockPath] = Guid.NewGuid().ToString();
                         AcquiredLeases++;
-                        var acquired = new HttpResponseMessage(HttpStatusCode.Created);
+                        OnAcquire?.Invoke();
+                        var acquired = CreateResponse(HttpStatusCode.Created);
                         acquired.Headers.Add("x-ms-lease-id", _leases[LockPath]);
                         return Task.FromResult(acquired);
                     case "release":
                         Assert.Equal(_leases[LockPath], request.Headers.GetValues("x-ms-lease-id").Single());
                         _leases[LockPath] = null;
-                        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+                        ReleasedLeases++;
+                        return Task.FromResult(CreateResponse(HttpStatusCode.OK));
                     default:
                         throw new InvalidOperationException("Unexpected lease action.");
                 }
             }
         }
 
-        private static HttpResponseMessage Error(HttpStatusCode status, string code)
+        protected override void Dispose(bool disposing)
         {
-            var response = new HttpResponseMessage(status)
+            if (disposing)
             {
-                Content = new StringContent($"<Error><Code>{code}</Code><Message>{code}</Message></Error>")
-            };
+                foreach (var response in _responses)
+                {
+                    response.Dispose();
+                }
+
+                _responses.Clear();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        private HttpResponseMessage CreateResponse(HttpStatusCode status)
+        {
+            var response = new HttpResponseMessage(status);
+            _responses.Add(response);
+            return response;
+        }
+
+        private HttpResponseMessage Error(HttpStatusCode status, string code)
+        {
+            var response = CreateResponse(status);
+            response.Content = new StringContent($"<Error><Code>{code}</Code><Message>{code}</Message></Error>");
             response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/xml");
             response.Headers.Add("x-ms-error-code", code);
 
