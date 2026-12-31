@@ -29,7 +29,9 @@ internal static class CurveWarnings
 
         if (certificate.ReuseKey == true)
         {
-            return $"{reason} Renewal reuses the current key. To switch, reissue with a new P-384 key.";
+            return IsDeprecated(active)
+                ? $"{reason} Renewal reuses the current key. To switch, reissue with a new P-384 key."
+                : $"{reason} Renewal will keep the current key.";
         }
 
         if (policy is "P-384" or "P-521" || certificate.KeyType is "RSA" or "RSA-HSM")

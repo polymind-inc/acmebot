@@ -52,6 +52,11 @@ it.each(['P-256', 'P-256K'])('distinguishes %s migration from a deprecated polic
   expect(getCurveWarning({ ...current, activeKey: null })).toContain('policy');
   expect(getCurveWarning({ ...current, activeKey: { keyType: 'EC', keySize: 384, keyCurveName: 'P-384' } })).toContain(`renewal policy specifies ${keyCurveName}`);
   expect(getCurveWarning({ ...current, reuseKey: true })).toContain('new P-384 key');
+  const reused = { ...current, reuseKey: true, activeKey: { keyType: 'EC', keySize: 384, keyCurveName: 'P-384' } };
+  expect(getCurveWarning(reused)).toContain(`renewal policy specifies ${keyCurveName}`);
+  expect(getCurveWarning(reused)).toContain('Renewal will keep the current key.');
+  expect(getCurveWarning(reused)).not.toContain('reissue');
+  expect(getCurveWarning({ ...reused, activeKey: null })).not.toContain('reissue');
   expect(getCurveWarning({ ...current, isSameEndpoint: false })).toContain('issuer');
   expect(getCurveWarning({ ...current, keyType: 'RSA' })).toContain('No further policy changes');
   const pending = { ...current, keyCurveName: 'P-384' };

@@ -293,7 +293,9 @@ public sealed class AcmebotApiClientTests
     [InlineData("P-256K", "P-256K", "--key-type EC-HSM --key-curve P-384")]
     [InlineData("P-384", "P-256", "renewal policy specifies P-256")]
     [InlineData("P-384", "P-384", "")]
-    public async Task List_SeparatesCurveAdviceFromJson(string active, string policy, string expected)
+    [InlineData("P-384", "P-256", "Renewal will keep the current key.", true)]
+    [InlineData("P-256K", "P-384", "new P-384 key", true)]
+    public async Task List_SeparatesCurveAdviceFromJson(string active, string policy, string expected, bool reuseKey = false)
     {
         using var handler = new RecordingHandler();
         handler.Enqueue(_ => CreateJsonResponse(HttpStatusCode.OK, new[]
@@ -307,6 +309,7 @@ public sealed class AcmebotApiClientTests
                 activeKey = new { keyType = "EC", keySize = active == "P-384" ? 384 : 256, keyCurveName = active },
                 keyType = "EC-HSM",
                 keyCurveName = policy,
+                reuseKey,
                 isIssuedByAcmebot = true,
                 isSameEndpoint = true
             }
@@ -329,6 +332,11 @@ public sealed class AcmebotApiClientTests
         {
             Assert.Contains("example", error.ToString());
             Assert.Contains(expected, error.ToString());
+            if (reuseKey && active == "P-384")
+            {
+                Assert.Contains("renewal policy specifies P-256", error.ToString());
+                Assert.DoesNotContain("reissue", error.ToString());
+            }
         }
     }
 

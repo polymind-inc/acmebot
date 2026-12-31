@@ -271,12 +271,13 @@ internal static class CliApplication
         EnsureNoExtraArguments(commandLine, commandOffset);
 
         var certificates = await client.GetCertificatesAsync(cancellationToken);
-        foreach (var certificate in certificates)
+        var warnings = certificates
+            .Select(certificate => (certificate.Name, Message: CurveWarnings.ForCertificate(certificate)))
+            .Where(warning => warning.Message is not null);
+
+        foreach (var (name, message) in warnings)
         {
-            if (CurveWarnings.ForCertificate(certificate) is { } warning)
-            {
-                await error.WriteLineAsync($"Warning: {certificate.Name}: {warning}");
-            }
+            await error.WriteLineAsync($"Warning: {name}: {message}");
         }
 
         await OutputFormatter.WriteCertificatesAsync(output, certificates, options.OutputFormat, cancellationToken);

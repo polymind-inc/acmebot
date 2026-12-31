@@ -120,7 +120,9 @@ The new policy applies to the next manual or automatic renewal. Saving leaves th
 
 The key policy is read-only when **Key reuse** is enabled. HSM-backed certificates retain their HSM protection.
 
-Acmebot flags P-256 and P-256K in the **Key** column. Open the certificate for guidance. If the next renewal already uses P-384, P-521 or RSA, verify the key after renewal. Otherwise select P-384 when the policy is editable. For a reused key, plan a replacement certificate with a new key. For certificates managed elsewhere, contact the issuer.
+Acmebot flags P-256 and P-256K in the **Key** column. Open the certificate for guidance. If the next renewal already uses P-384, P-521 or RSA, verify the key after renewal. Otherwise select P-384 when the policy is editable. For certificates managed elsewhere, contact the issuer.
+
+With **Key reuse** enabled, renewal keeps the current key even if the policy specifies a different curve. If the current key uses P-256 or P-256K, reissue with a new P-384 key to switch curves. A policy warning alone does not require reissuance.
 
 Selecting P-256 or P-256K during issuance or editing displays a warning. You can still issue, save and renew.
 

@@ -84,14 +84,17 @@ export function getCurveWarning(certificate: CertificateItem): string {
     return '';
   }
 
-  const reason = isDeprecatedCurve(certificate.activeKey?.keyCurveName)
+  const deprecatedKey = certificate.activeKey?.keyType === 'EC' && isDeprecatedCurve(certificate.activeKey.keyCurveName);
+  const reason = deprecatedKey
     ? `${certificate.activeKey?.keyCurveName} is deprecated.`
     : `The renewal policy specifies ${certificate.keyCurveName}, a deprecated curve.`;
   if (!certificate.isIssuedByAcmebot || !certificate.isSameEndpoint) {
     return `${reason} Ask the issuer about switching to P-384.`;
   }
   if (certificate.reuseKey) {
-    return `${reason} Renewal reuses the current key. To switch, reissue with a new P-384 key.`;
+    return deprecatedKey
+      ? `${reason} Renewal reuses the current key. To switch, reissue with a new P-384 key.`
+      : `${reason} Renewal will keep the current key.`;
   }
   const ecPolicy = certificate.keyType === 'EC' || certificate.keyType === 'EC-HSM';
   if ((ecPolicy && ['P-384', 'P-521'].includes(certificate.keyCurveName ?? '')) || certificate.keyType === 'RSA' || certificate.keyType === 'RSA-HSM') {
