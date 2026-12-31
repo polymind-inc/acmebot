@@ -50,7 +50,7 @@ internal sealed class BlobDistributedLockProvider(
                     throw new TimeoutException("The Blob lease acquisition response arrived too late to safely start work.");
                 }
 
-                return new BlobDistributedLock(leaseClient, logger, cancellationToken, timeProvider: _clock);
+                return new BlobDistributedLock(leaseClient, logger, cancellationToken, timeProvider: _clock, leaseStartedAt: startedAt);
             }
             catch (RequestFailedException ex) when (ex.ErrorCode == BlobErrorCode.LeaseAlreadyPresent ||
                                                     ex.ErrorCode == BlobErrorCode.LeaseIsBreakingAndCannotBeAcquired)

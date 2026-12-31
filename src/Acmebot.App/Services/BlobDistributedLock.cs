@@ -22,13 +22,14 @@ internal sealed partial class BlobDistributedLock : IDistributedLock
     private RenewalAttempt? _activeRenewal;
     private bool _disposed;
 
-    public BlobDistributedLock(BlobLeaseClient leaseClient, ILogger logger, CancellationToken cancellationToken, TimeSpan? renewalInterval = null, TimeProvider? timeProvider = null)
+    public BlobDistributedLock(BlobLeaseClient leaseClient, ILogger logger, CancellationToken cancellationToken,
+        TimeSpan? renewalInterval = null, TimeProvider? timeProvider = null, long? leaseStartedAt = null)
     {
         _leaseClient = leaseClient;
         _logger = logger;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _operationCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _renewalTask = RenewAsync(renewalInterval ?? s_renewalInterval);
+        _renewalTask = RenewAsync(renewalInterval ?? s_renewalInterval, leaseStartedAt ?? _timeProvider.GetTimestamp());
     }
 
     public CancellationToken CancellationToken => _operationCancellation.Token;
@@ -94,23 +95,50 @@ internal sealed partial class BlobDistributedLock : IDistributedLock
         }
     }
 
-    private async Task RenewAsync(TimeSpan renewalInterval)
+    private async Task RenewAsync(TimeSpan renewalInterval, long leaseStartedAt)
     {
         var disposalToken = _renewalCancellation.Token;
 
         try
         {
-            using var timer = new PeriodicTimer(renewalInterval);
+            using var timer = new PeriodicTimer(renewalInterval, _timeProvider);
 
-            while (await timer.WaitForNextTickAsync(disposalToken))
+            while (true)
             {
-                if (!await RenewLeaseAsync())
+                var remaining = LeaseDuration - _timeProvider.GetElapsedTime(leaseStartedAt);
+                if (remaining <= TimeSpan.Zero)
+                {
+                    break;
+                }
+
+                try
+                {
+                    await timer.WaitForNextTickAsync(disposalToken).AsTask().WaitAsync(remaining, _timeProvider);
+                }
+                catch (TimeoutException)
+                {
+                    break;
+                }
+
+                var startedAt = _timeProvider.GetTimestamp();
+                remaining = LeaseDuration - _timeProvider.GetElapsedTime(leaseStartedAt, startedAt);
+                if (remaining <= TimeSpan.Zero)
+                {
+                    break;
+                }
+
+                var timeout = remaining < s_renewalTimeout ? remaining : s_renewalTimeout;
+                if (!await RenewLeaseAsync(startedAt, timeout))
                 {
                     return;
                 }
+
+                // Azure can renew as soon as the request is sent. Response latency consumes lease time.
+                leaseStartedAt = startedAt;
             }
 
-            return;
+            await LogRenewalFailureAsync(new TimeoutException("The Blob lease expired before renewal could start."),
+                _operationCancellation.CancelAsync());
         }
         catch (OperationCanceledException ex) when (ex.CancellationToken == disposalToken && disposalToken.IsCancellationRequested)
         {
@@ -131,13 +159,12 @@ internal sealed partial class BlobDistributedLock : IDistributedLock
         }
     }
 
-    private async Task<bool> RenewLeaseAsync()
+    private async Task<bool> RenewLeaseAsync(long startedAt, TimeSpan timeoutDuration)
     {
-        var startedAt = _timeProvider.GetTimestamp();
-        using var timeout = new CancellationTokenSource(s_renewalTimeout, _timeProvider);
+        using var timeout = new CancellationTokenSource(timeoutDuration, _timeProvider);
         using var requestCancellation = new CancellationTokenSource();
         // The first outcome is final. Later responses or cancellation signals cannot replace it.
-        var attempt = new RenewalAttempt(timeout.Token, startedAt);
+        var attempt = new RenewalAttempt(timeout.Token, startedAt, timeoutDuration);
         using var timeoutRegistration = attempt.TimeoutToken.Register(() =>
         {
             lock (_renewalGate)
@@ -190,7 +217,7 @@ internal sealed partial class BlobDistributedLock : IDistributedLock
 
     // The deadline can elapse before its timer callback acquires the renewal gate.
     private bool HasRenewalTimedOut(RenewalAttempt attempt)
-        => attempt.TimeoutToken.IsCancellationRequested || _timeProvider.GetElapsedTime(attempt.StartedAt) >= s_renewalTimeout;
+        => attempt.TimeoutToken.IsCancellationRequested || _timeProvider.GetElapsedTime(attempt.StartedAt) >= attempt.Timeout;
 
     private async Task SendRenewalAsync(CancellationToken requestToken, RenewalAttempt attempt)
     {
@@ -286,10 +313,11 @@ internal sealed partial class BlobDistributedLock : IDistributedLock
         TimedOut
     }
 
-    private sealed class RenewalAttempt(CancellationToken timeoutToken, long startedAt)
+    private sealed class RenewalAttempt(CancellationToken timeoutToken, long startedAt, TimeSpan timeout)
     {
         public CancellationToken TimeoutToken { get; } = timeoutToken;
         public long StartedAt { get; } = startedAt;
+        public TimeSpan Timeout { get; } = timeout;
         public TaskCompletionSource<RenewalOutcome> Outcome { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 

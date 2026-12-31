@@ -13,6 +13,71 @@ namespace Acmebot.App.Tests;
 
 public sealed class BlobDistributedLockTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BlobLock_DelayedRenewalTimesOutAtLeaseDeadline(bool alreadyRenewed)
+    {
+        var clock = new RenewalTimeProvider(manualTicks: true);
+        var token = TestContext.Current.CancellationToken;
+        var acquiredAt = clock.GetTimestamp();
+        clock.Advance(TimeSpan.FromSeconds(5));
+        var firstResponse = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var renewOnce = alreadyRenewed;
+        var client = new TestLeaseClient
+        {
+            OnRenewal = requestToken =>
+            {
+                if (renewOnce)
+                {
+                    renewOnce = false;
+                    clock.Advance(TimeSpan.FromSeconds(5));
+                    firstResponse.SetResult();
+                    return Task.CompletedTask;
+                }
+
+                stalled.SetResult();
+                return Task.Delay(Timeout.InfiniteTimeSpan, requestToken);
+            }
+        };
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, token, timeProvider: clock, leaseStartedAt: acquiredAt);
+
+        if (alreadyRenewed)
+        {
+            clock.TickAfter(TimeSpan.FromSeconds(20));
+            await firstResponse.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        }
+
+        // Five seconds of response latency and a delayed tick consume 45 seconds of the lease.
+        clock.TickAfter(TimeSpan.FromSeconds(40));
+        await stalled.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        Assert.Equal(TimeSpan.FromSeconds(15), clock.Remaining);
+        clock.ExpireRenewal();
+        await WaitForCancellationAsync(handle.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BlobLock_WhenLeaseHasExpired_SkipsRenewalAndStopsWork(bool tickArrives)
+    {
+        var clock = new RenewalTimeProvider(manualTicks: true);
+        var client = new TestLeaseClient();
+        await using var handle = new BlobDistributedLock(client, NullLogger.Instance, TestContext.Current.CancellationToken, timeProvider: clock);
+
+        if (tickArrives)
+        {
+            clock.TickAfter(TimeSpan.FromSeconds(61));
+        }
+        else
+        {
+            clock.ExpireRenewal();
+        }
+        await WaitForCancellationAsync(handle.CancellationToken);
+        Assert.Equal(0, client.RenewalCount);
+    }
+
     [Fact]
     public async Task BlobLock_RenewsUntilDisposedAndReleasesOnlyOnce()
     {
@@ -438,8 +503,9 @@ public sealed class BlobDistributedLockTests
             => onLog();
     }
 
-    private sealed class RenewalTimeProvider : TimeProvider
+    private sealed class RenewalTimeProvider(bool manualTicks = false) : TimeProvider
     {
+        private Action? _tick;
         private RenewalTimer? _timer;
         private long _timestamp;
         private long _deadline;
@@ -450,8 +516,29 @@ public sealed class BlobDistributedLockTests
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
+            if (period != Timeout.InfiniteTimeSpan)
+            {
+                if (!manualTicks)
+                {
+                    return base.CreateTimer(callback, state, dueTime, period);
+                }
+
+                _tick = () => callback(state);
+                return new RenewalTimer(callback, state);
+            }
+
             Interlocked.Exchange(ref _deadline, GetTimestamp() + dueTime.Ticks);
             return _timer = new RenewalTimer(callback, state);
+        }
+
+        public TimeSpan Remaining => TimeSpan.FromTicks(Interlocked.Read(ref _deadline) - GetTimestamp());
+
+        public void Advance(TimeSpan elapsed) => Interlocked.Add(ref _timestamp, elapsed.Ticks);
+
+        public void TickAfter(TimeSpan elapsed)
+        {
+            Advance(elapsed);
+            _tick!();
         }
 
         public void AdvanceToRenewalDeadline() => Interlocked.Exchange(ref _timestamp, Interlocked.Read(ref _deadline));

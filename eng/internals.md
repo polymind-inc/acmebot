@@ -21,6 +21,8 @@ Both state stores use the same Blob lease provider through `AzureWebJobsStorage`
 
 The provider measures each acquisition attempt from before sending the request. If the response takes 20 seconds or longer, it releases the lease and fails the attempt to leave room for the first renewal interval and its timeout.
 
+Each successful acquisition or renewal starts a conservative 60-second lifetime measured from the start of its request. The worker stops protected work if the next renewal tick misses that deadline. Each renewal request has at most 20 seconds and must finish within the remaining lease lifetime.
+
 When account state is incomplete, workers acquire the `accounts/<endpoint-host>` lock and reread state before creating an account. They hold the lock until initialization finishes, so concurrent workers reuse the same account and key. Workers loading a complete account and cached clients do not acquire the lock.
 
 Initialization saves a new account key before registering it with the certificate authority. Key persistence is create-only: the Blob store uses `If-None-Match: *`, and the file system store moves a completed temporary file without overwriting the destination. If another worker has already persisted a key, initialization stops before registration; a retry loads the winning state. This prevents an expired lease owner from overwriting a newer worker's key even if lease-loss cancellation is delayed. If registration or saving account details fails, the next attempt reuses the persisted key to create or recover the same account. Losing or failing to renew a Blob lease cancels initialization. The lock coordinates participating workers; it does not make writes to the separate state files transactional.
