@@ -11,15 +11,15 @@ namespace Acmebot.Cli.Tests;
 public sealed class AccountCommandTests
 {
     [Theory]
-    [InlineData("table", true)]
-    [InlineData("table", false)]
-    [InlineData("json", true)]
-    [InlineData("json", false)]
-    public async Task RunCommandAsync_WithAccountShow_PrintsAuthenticatedApiResponse(string format, bool hasIdentities)
+    [InlineData("table", true, "ES256")]
+    [InlineData("table", false, "ES384")]
+    [InlineData("json", true, "RS256")]
+    [InlineData("json", false, "ES256")]
+    public async Task RunCommandAsync_WithAccountShow_PrintsAuthenticatedApiResponse(string format, bool hasIdentities, string algorithm)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        using var handler = new AccountHandler(hasIdentities);
+        using var handler = new AccountHandler(hasIdentities, algorithm: algorithm);
         using var client = new AcmebotApiClient(new HttpClient(handler), new Uri("https://acmebot.example/"), new TestCredential(), ["api://acmebot/.default"]);
         var commandLine = CommandLine.Parse(["--endpoint", "https://acmebot.example", "ACCOUNT", "SHOW", "--format", format]);
         var options = CliOptions.Create(commandLine);
@@ -27,13 +27,21 @@ public sealed class AccountCommandTests
         var exitCode = await CliApplication.RunCommandAsync(commandLine, options, client, output, error, TestContext.Current.CancellationToken);
 
         Assert.Equal(ExitCodes.Success, exitCode);
-        Assert.Equal("", error.ToString());
+        if (algorithm == "ES256")
+        {
+            Assert.Contains("ES384", error.ToString());
+        }
+        else
+        {
+            Assert.Empty(error.ToString());
+        }
         Assert.Equal(1, handler.RequestCount);
 
         if (format == "json")
         {
             using var document = JsonDocument.Parse(output.ToString());
-            Assert.Equal(3, document.RootElement.EnumerateObject().Count());
+            Assert.Equal(4, document.RootElement.EnumerateObject().Count());
+            Assert.Equal(algorithm, document.RootElement.GetProperty("signingAlgorithm").GetString());
             Assert.False(document.RootElement.TryGetProperty("accountUri", out _));
             Assert.Equal("https://ca.example/directory", document.RootElement.GetProperty("directoryUrl").GetString());
             Assert.Equal(hasIdentities ? ["ca.example", "other.example"] : Array.Empty<string>(),
@@ -48,6 +56,7 @@ public sealed class AccountCommandTests
         {
             Assert.Equal(
                 $"Directory URL: https://ca.example/directory{Environment.NewLine}" +
+                $"Signing algorithm: {algorithm}{Environment.NewLine}" +
                 $"CAA Identities: {(hasIdentities ? "ca.example, other.example" : "<none>")}{Environment.NewLine}" +
                 $"DNS-PERSIST-01 Pre-provisioning Metadata: {(hasIdentities ? "Available" : "Not available")}{Environment.NewLine}" +
                 $"DNS-PERSIST-01 Issuer Domain Names: {(hasIdentities ? "persist.example" : "<none>")}{Environment.NewLine}" +
@@ -130,7 +139,7 @@ public sealed class AccountCommandTests
         Assert.Contains("acmebot account show [options]", output.ToString());
     }
 
-    private sealed class AccountHandler(bool hasIdentities, bool omitMetadata = false, bool includeAccountUri = false) : HttpMessageHandler
+    private sealed class AccountHandler(bool hasIdentities, bool omitMetadata = false, bool includeAccountUri = false, string? algorithm = null) : HttpMessageHandler
     {
         public int RequestCount { get; private set; }
 
@@ -151,6 +160,10 @@ public sealed class AccountCommandTests
             if (includeAccountUri)
             {
                 response["accountUri"] = "https://ca.example/acct/123";
+            }
+            if (algorithm is not null)
+            {
+                response["signingAlgorithm"] = algorithm;
             }
             if (!omitMetadata)
             {

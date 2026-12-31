@@ -61,6 +61,27 @@ public sealed class IssueCertificateCommandTests
         Assert.DoesNotContain("--replace-existing", exception.Message);
     }
 
+    [Theory]
+    [InlineData("P-256")]
+    [InlineData("P-256K")]
+    public async Task Issue_WarnsWithoutChangingJsonOrExitCode(string curve)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        using var handler = new IssueHandler(HttpStatusCode.Accepted);
+        using var client = new AcmebotApiClient(new HttpClient(handler), new Uri("https://acmebot.example/"), new TestCredential(), ["api://acmebot/.default"]);
+        var command = CommandLine.Parse([.. CreateArguments(false), "--key-type", "EC", "--key-curve", curve, "--json"]);
+
+        var result = await CliApplication.RunCommandAsync(command, CliOptions.Create(command), client, output, error, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCodes.Success, result);
+        Assert.Single(handler.RequestUris);
+        Assert.Contains(curve, error.ToString());
+        Assert.Contains("P-384", error.ToString());
+        using var response = System.Text.Json.JsonDocument.Parse(output.ToString());
+        Assert.DoesNotContain("Warning", response.RootElement.GetRawText());
+    }
+
     private static string[] CreateArguments(bool replaceExisting)
     {
         string[] arguments = ["--endpoint", "https://acmebot.example", "certificate", "issue", "--name", "example-com", "--dns-name", "example.com", "--dns-provider", "Azure DNS", "--no-wait"];

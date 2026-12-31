@@ -25,6 +25,7 @@ internal static class OutputFormatter
         }
 
         await writer.WriteLineAsync($"Directory URL: {account.DirectoryUrl.OriginalString}");
+        await writer.WriteLineAsync($"Signing algorithm: {account.SigningAlgorithm ?? "Unknown"}");
         await writer.WriteLineAsync($"CAA Identities: {(account.CaaIdentities.Count == 0 ? "<none>" : string.Join(", ", account.CaaIdentities))}");
         if (account.DnsPersist01 is { } metadata)
         {

@@ -40,6 +40,7 @@ const day = 86_400_000;
 
 const mockAccount: AccountInfo = {
   directoryUrl: 'https://acme-v02.api.letsencrypt.org/directory',
+  signingAlgorithm: 'ES256',
   caaIdentities: ['letsencrypt.org'],
   dnsPersist01: {
     preProvisioningMetadataAvailable: false,

@@ -2,6 +2,7 @@
 import { Plus, Trash2 } from 'lucide-vue-next';
 
 import { ecKeyCurves, keyTypes, rsaKeySizes, type KeyCurveName, type KeyType } from '@/api/types';
+import { isDeprecatedCurve } from '@/utils/certificates';
 
 interface CertificateTagInput {
   id: number;
@@ -160,6 +161,11 @@ function updateReuseKey(event: Event): void {
           :value="curve"
         >{{ curve }}</option>
       </select>
+      <small
+        v-if="isDeprecatedCurve(keyCurveName)"
+        class="curve-warning"
+        role="status"
+      >{{ keyCurveName }} is deprecated. Choose P-384 for new certificates.</small>
     </label>
 
     <label class="form-field">

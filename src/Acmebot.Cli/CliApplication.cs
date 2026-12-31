@@ -85,7 +85,7 @@ internal static class CliApplication
 
         return command switch
         {
-            "account" => await RunAccountCommandAsync(commandLine, options, client, output, cancellationToken),
+            "account" => await RunAccountCommandAsync(commandLine, options, client, output, error, cancellationToken),
             "certificate" => await RunCertificateCommandAsync(commandLine, options, client, output, error, cancellationToken),
             "dns-zone" => await RunDnsZoneCommandAsync(commandLine, options, client, output, cancellationToken),
             "operation" => await RunOperationCommandAsync(commandLine, options, client, output, error, cancellationToken),
@@ -98,6 +98,7 @@ internal static class CliApplication
         CliOptions options,
         AcmebotApiClient client,
         TextWriter output,
+        TextWriter error,
         CancellationToken cancellationToken)
     {
         if (commandLine.Arguments.Count < 2)
@@ -113,6 +114,10 @@ internal static class CliApplication
         EnsureNoExtraArguments(commandLine, 2);
 
         var account = await client.GetAccountAsync(cancellationToken);
+        if (account.SigningAlgorithm == "ES256")
+        {
+            await error.WriteLineAsync("Warning: The ACME account uses ES256 (P-256). Ask your CA how to switch to ES384 (P-384). Keep your existing account key.");
+        }
 
         await OutputFormatter.WriteAccountAsync(output, account, options.OutputFormat, cancellationToken);
 
@@ -199,9 +204,9 @@ internal static class CliApplication
 
         return commandLine.Arguments[1].ToLowerInvariant() switch
         {
-            "list" => await ListCertificatesAsync(commandLine, 2, options, client, output, cancellationToken),
+            "list" => await ListCertificatesAsync(commandLine, 2, options, client, output, error, cancellationToken),
             "issue" => await IssueCertificateAsync(commandLine, 2, options, client, output, error, cancellationToken),
-            "update-policy" => await UpdateCertificatePolicyAsync(commandLine, 2, options, client, output, cancellationToken),
+            "update-policy" => await UpdateCertificatePolicyAsync(commandLine, 2, options, client, output, error, cancellationToken),
             "renew" => await RenewCertificateAsync(commandLine, 2, options, client, output, error, cancellationToken),
             "revoke" => await RevokeCertificateAsync(commandLine, 2, options, client, output, cancellationToken),
             _ => throw new CliException($"Unknown certificate subcommand '{commandLine.Arguments[1]}'.")
@@ -260,11 +265,20 @@ internal static class CliApplication
         CliOptions options,
         AcmebotApiClient client,
         TextWriter output,
+        TextWriter error,
         CancellationToken cancellationToken)
     {
         EnsureNoExtraArguments(commandLine, commandOffset);
 
         var certificates = await client.GetCertificatesAsync(cancellationToken);
+        var warnings = certificates
+            .Select(certificate => (certificate.Name, Message: CurveWarnings.ForCertificate(certificate)))
+            .Where(warning => warning.Message is not null);
+
+        foreach (var (name, message) in warnings)
+        {
+            await error.WriteLineAsync($"Warning: {name}: {message}");
+        }
 
         await OutputFormatter.WriteCertificatesAsync(output, certificates, options.OutputFormat, cancellationToken);
 
@@ -300,6 +314,7 @@ internal static class CliApplication
         EnsureNoExtraArguments(commandLine, commandOffset);
 
         var policy = CertificatePolicyFactory.Create(commandLine);
+        await CurveWarnings.WarnSelectionAsync(error, policy.KeyCurveName);
         var replaceExisting = commandLine.GetFlag("replace-existing");
         Uri operationLocation;
 
@@ -324,10 +339,12 @@ internal static class CliApplication
         CliOptions options,
         AcmebotApiClient client,
         TextWriter output,
+        TextWriter error,
         CancellationToken cancellationToken)
     {
         var certificateName = GetSingleArgument(commandLine, commandOffset, "certificate name");
         var policy = CertificatePolicyFactory.CreateKeyPolicyUpdate(commandLine);
+        await CurveWarnings.WarnSelectionAsync(error, policy.KeyCurveName);
 
         await client.UpdateCertificatePolicyAsync(certificateName, policy, cancellationToken);
         await OutputFormatter.WriteCertificateCommandResultAsync(output, certificateName, "policy updated", options.OutputFormat, cancellationToken);

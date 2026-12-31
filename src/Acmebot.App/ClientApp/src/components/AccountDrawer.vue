@@ -112,6 +112,16 @@ const emit = defineEmits<{
             <h3>ACME directory</h3>
             <dl class="metadata-list">
               <div class="metadata-row metadata-row--stacked">
+                <dt>Account signing algorithm</dt>
+                <dd>
+                  {{ account.signingAlgorithm ?? 'Unknown' }}
+                  <small
+                    v-if="account.signingAlgorithm === 'ES256'"
+                    class="curve-warning"
+                  >ES256 uses P-256. Ask your CA how to switch to ES384 (P-384). Keep your existing account key.</small>
+                </dd>
+              </div>
+              <div class="metadata-row metadata-row--stacked">
                 <dt>Directory URL</dt>
                 <dd class="metadata-value-line">
                   <span class="metadata-value metadata-value--mono">{{ account.directoryUrl }}</span>

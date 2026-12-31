@@ -41,6 +41,7 @@ public class GetAccount(
         return new AccountItem
         {
             DirectoryUrl = directoryUrl,
+            SigningAlgorithm = acmeContext.Signer.Algorithm,
             CaaIdentities = acmeContext.Directory.Metadata?.CaaIdentities ?? [],
             DnsPersist01 = new DnsPersist01MetadataItem
             {

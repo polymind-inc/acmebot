@@ -56,6 +56,7 @@ Accept: application/json
 ```json
 {
   "directoryUrl": "https://acme-v02.api.letsencrypt.org/directory",
+  "signingAlgorithm": "ES384",
   "caaIdentities": ["letsencrypt.org"],
   "dnsPersist01": {
     "preProvisioningMetadataAvailable": false,
@@ -66,6 +67,8 @@ Accept: application/json
 ```
 
 This endpoint requires authentication and no app role, including when `Acmebot__RequireAppRoles=true`. Unauthenticated requests return `401 Unauthorized`. The response contains no account URL or private key material.
+
+`signingAlgorithm` is the JWS algorithm used by the loaded ACME account signer, such as `ES256`, `ES384`, or `RS256`. It describes the account independently of certificate keys. Older deployments may omit this field.
 
 `directoryUrl` is the configured `Acmebot__Endpoint`. `caaIdentities` comes from the ACME directory metadata and is an empty array when the CA does not advertise it. These identities do not establish DNS-PERSIST-01 support.
 

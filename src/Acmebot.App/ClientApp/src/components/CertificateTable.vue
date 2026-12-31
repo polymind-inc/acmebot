@@ -29,6 +29,8 @@ import {
   getCategoryLabel,
   getCertificateCategory,
   getCertificateStatus,
+  getCurveLabel,
+  getCurveWarning,
   getPrimaryZone,
   isShortLived,
 } from '@/utils/certificates';
@@ -587,6 +589,11 @@ function getRenewalIcon(renewal: CertificateRenewalItem | null) {
                       v-if="formatKeyNote(row.original)"
                       class="cell-subtext"
                     >{{ formatKeyNote(row.original) }}</span>
+                    <small
+                      v-if="getCurveLabel(row.original)"
+                      class="curve-warning"
+                      :title="getCurveWarning(row.original)"
+                    >{{ getCurveLabel(row.original) }}</small>
                   </td>
                   <td class="row-actions-cell">
                     <button

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { CertificateItem } from '@/api/types';
-import { canEditKeyPolicy, defaultKeyOptions, formatActiveKey, formatKeyNote, formatKeyPolicy, getCertificateStatus, getIssueKeyPolicy, getPrimaryZone, hasKeyChange, matchesKeyPolicy } from './certificates';
+import { canEditKeyPolicy, defaultKeyOptions, formatActiveKey, formatKeyNote, formatKeyPolicy, getCertificateStatus, getCurveWarning, getIssueKeyPolicy, getPrimaryZone, hasKeyChange, matchesKeyPolicy } from './certificates';
 
 it('defaults to RSA 2048 and uses P-384 when switching to EC unless a curve is selected', () => {
   expect(getIssueKeyPolicy(defaultKeyOptions)).toStrictEqual({ keyType: 'RSA', keySize: 2048 });
@@ -43,6 +43,26 @@ it('shows the next key only until the issued certificate matches the policy', ()
   expect(formatKeyNote({ ...pending, activeKey: { keyType: 'EC', keySize: 384, keyCurveName: 'P-384' } })).toBe('');
   expect(formatKeyNote({ ...pending, activeKey: null })).toBe('Policy: EC P-384');
   expect(formatKeyNote({ ...pending, isIssuedByAcmebot: false })).toBe('Policy: EC P-384');
+});
+
+it.each(['P-256', 'P-256K'])('distinguishes %s migration from a deprecated policy', (keyCurveName) => {
+  const activeKey = { keyType: 'EC', keySize: 256, keyCurveName };
+  const current = { ...certificate, activeKey, keyType: 'EC-HSM', keyCurveName };
+  expect(getCurveWarning(current)).toContain('Select P-384');
+  expect(getCurveWarning({ ...current, activeKey: null })).toContain('policy');
+  expect(getCurveWarning({ ...current, activeKey: { keyType: 'EC', keySize: 384, keyCurveName: 'P-384' } })).toContain(`renewal policy specifies ${keyCurveName}`);
+  expect(getCurveWarning({ ...current, reuseKey: true })).toContain('new P-384 key');
+  const reused = { ...current, reuseKey: true, activeKey: { keyType: 'EC', keySize: 384, keyCurveName: 'P-384' } };
+  expect(getCurveWarning(reused)).toContain(`renewal policy specifies ${keyCurveName}`);
+  expect(getCurveWarning(reused)).toContain('Renewal will keep the current key.');
+  expect(getCurveWarning(reused)).not.toContain('reissue');
+  expect(getCurveWarning({ ...reused, activeKey: null })).not.toContain('reissue');
+  expect(getCurveWarning({ ...current, isSameEndpoint: false })).toContain('issuer');
+  expect(getCurveWarning({ ...current, keyType: 'RSA' })).toContain('No further policy changes');
+  const pending = { ...current, keyCurveName: 'P-384' };
+  expect(getCurveWarning(pending)).toContain('No further policy changes');
+  expect(getCurveWarning({ ...pending, activeKey: { keyType: 'EC', keySize: 384, keyCurveName: 'P-384' } })).toBe('');
+  expect(getCurveWarning({ ...pending, activeKey: null })).toBe('');
 });
 
 it('formats key policies with units for RSA and curve names for EC', () => {

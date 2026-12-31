@@ -26,6 +26,8 @@ Select **Account** in the header to view the directory URL and CAA identities wi
 
 ::: info
 The first successful load registers an ACME account if one does not exist yet. Configure the contact email and any required external account binding credentials before opening the panel. It does not create a certificate order or modify DNS records.
+
+**Account signing algorithm** shows the algorithm used to sign ACME requests. If you see ES256, plan a rollover to ES384 with your CA. Keep the saved account key. Changing a certificate policy does not rotate the account key.
 :::
 
 These values describe the configured CA and its advertised metadata. Acmebot does not support issuance through DNS-PERSIST-01 yet. See [DNS-PERSIST-01](/guide/dns-persist-01).
@@ -117,6 +119,12 @@ The new policy applies to the next manual or automatic renewal. Saving leaves th
 **Unknown** means the dashboard could not read the current key. **Policy** identifies the configured key when the current key is unknown or the policy cannot be edited. HSM protection comes from the policy.
 
 The key policy is read-only when **Key reuse** is enabled. HSM-backed certificates retain their HSM protection.
+
+Acmebot flags P-256 and P-256K in the **Key** column. Open the certificate for guidance. If the next renewal already uses P-384, P-521 or RSA, verify the key after renewal. Otherwise select P-384 when the policy is editable. For certificates managed elsewhere, contact the issuer.
+
+With **Key reuse** enabled, renewal keeps the current key even if the policy specifies a different curve. If the current key uses P-256 or P-256K, reissue with a new P-384 key to switch curves. A policy warning alone does not require reissuance.
+
+Selecting P-256 or P-256K during issuance or editing displays a warning. You can still issue, save and renew.
 
 ## Renew a Certificate
 
