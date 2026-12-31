@@ -13,6 +13,7 @@ import ConfigurationDrawer from '@/components/ConfigurationDrawer.vue';
 import DetailsDrawer from '@/components/DetailsDrawer.vue';
 import OperationOverlay from '@/components/OperationOverlay.vue';
 import ToastStack, { type ToastMessage } from '@/components/ToastStack.vue';
+import { getRolloverAction } from '@/utils/account';
 import { getCertificateCategory, getCertificateStatus } from '@/utils/certificates';
 import { isNewerVersion, isVersionLike } from '@/utils/versions';
 
@@ -191,7 +192,7 @@ async function loadConfiguration(): Promise<void> {
 }
 
 async function rolloverAccount(): Promise<void> {
-  if (accountState.loading || !accountInfo.value?.canRollover || !accountInfo.value.keyChangeSupported) {
+  if (accountState.loading || !accountInfo.value || !getRolloverAction(accountInfo.value)) {
     return;
   }
 
@@ -199,7 +200,7 @@ async function rolloverAccount(): Promise<void> {
   accountState.error = '';
   try {
     await rolloverAccountKey();
-    accountInfo.value = { ...accountInfo.value, signingAlgorithm: 'ES384' };
+    accountInfo.value = { ...accountInfo.value, signingAlgorithm: 'ES384', rolloverPending: false };
     pushToast('success', 'Account key updated', 'The account now uses ES384 (P-384).');
   } catch (error) {
     accountState.error = formatApiError(error);

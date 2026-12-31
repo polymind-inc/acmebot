@@ -16,6 +16,7 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
     private readonly SemaphoreSlim _clientContextLock = new(1, 1);
     private AcmeClientContext? _clientContext;
     private AcmeClientContext? _previousContext;
+    private Task<bool>? _promotionCheck;
     private bool _disposed;
 
     internal AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeStateStore stateStore, Func<AcmeClient> createClient)
@@ -25,30 +26,63 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        Task<bool> check;
         await _clientContextLock.WaitAsync(cancellationToken);
-
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_clientContext is null)
+            {
+                return _clientContext = await CreateClientCoreAsync(cancellationToken);
+            }
 
-            // ES384 is the terminal state of this one-way migration. Other workers may
-            // have promoted the key since this worker cached its signer.
-            if (_clientContext is { Signer.Algorithm: not "ES384" } cached &&
-                (await stateStore.LoadAsync<AccountKey>("account_key.json", cancellationToken))?.KeyType == "ES384")
+            if (_clientContext.Signer.Algorithm == "ES384")
+            {
+                return _clientContext;
+            }
+
+            // Never cache a completed negative check across requests.
+            check = _promotionCheck is { IsCompleted: false } pending
+                ? pending
+                : _promotionCheck = CheckPromotionAsync();
+        }
+        finally
+        {
+            _clientContextLock.Release();
+        }
+
+        var promoted = await check.WaitAsync(cancellationToken);
+        await _clientContextLock.WaitAsync(cancellationToken);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (promoted && _clientContext.Signer.Algorithm != "ES384")
             {
                 var updated = await CreateClientCoreAsync(cancellationToken);
-                // Activities that already borrowed the old context may still be using it.
-                _previousContext = cached;
+                // Earlier borrowers may still use the previous context.
+                _previousContext = _clientContext;
                 _clientContext = updated;
             }
 
-            return _clientContext ??= await CreateClientCoreAsync(cancellationToken);
+            return _clientContext;
         }
         finally
         {
             _clientContextLock.Release();
         }
     }
+
+    private async Task<bool> CheckPromotionAsync()
+    {
+        // Start storage I/O outside the context lock. Each waiter cancels independently.
+        await Task.Yield();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var key = await stateStore.LoadAsync<AccountKey>("account_key.json", timeout.Token);
+        return key?.KeyType == "ES384";
+    }
+
+    internal Task<bool> IsRolloverPendingAsync(AcmeClientContext context, CancellationToken token)
+        => AccountKeyRollover.IsPendingAsync(stateStore, context, token);
 
     public void Dispose()
     {

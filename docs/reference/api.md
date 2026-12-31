@@ -59,6 +59,7 @@ Accept: application/json
   "directoryUrl": "https://acme-v02.api.letsencrypt.org/directory",
   "signingAlgorithm": "ES384",
   "keyChangeSupported": true,
+  "rolloverPending": false,
   "canRollover": false,
   "caaIdentities": ["letsencrypt.org"],
   "dnsPersist01": {
@@ -81,7 +82,7 @@ The first successful call registers an ACME account and saves its key and accoun
 
 The dashboard's **Account** panel uses this endpoint. See [DNS-PERSIST-01](/guide/dns-persist-01) for current limitations.
 
-`keyChangeSupported` reports whether the CA advertises `keyChange`. `canRollover` reports whether the caller holds the administrative role. Older deployments may omit both fields.
+`keyChangeSupported` reflects the CA directory refreshed for this request. `rolloverPending` indicates a saved candidate for the current account and signing key. An administrator can retry a pending rollover even if the CA no longer advertises `keyChange`. `canRollover` reports whether the caller holds the administrative role. Older deployments may omit these fields.
 
 ## Roll Over the ACME Account Key
 

@@ -7,12 +7,14 @@ using Azure.Functions.Worker.Extensions.HttpApi;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
 
 namespace Acmebot.App.Functions.Http;
 
-public class RolloverAccountKey(
+public partial class RolloverAccountKey(
     IHttpContextAccessor httpContextAccessor,
-    AcmeClientFactory factory) : HttpFunctionBase(httpContextAccessor)
+    AcmeClientFactory factory,
+    ILogger<RolloverAccountKey> logger) : HttpFunctionBase(httpContextAccessor)
 {
     [Function($"{nameof(RolloverAccountKey)}_{nameof(HttpStart)}")]
     public async Task<IActionResult> HttpStart(
@@ -33,19 +35,38 @@ public class RolloverAccountKey(
             return Problem("Confirm the account key change with X-Acmebot-Confirm: ES384.", statusCode: StatusCodes.Status400BadRequest);
         }
 
+        var caller = User.FindFirst("oid")?.Value ?? User.FindFirst("sub")?.Value ?? User.Identity.Name ?? "unknown";
         try
         {
             await factory.RolloverAsync(req.HttpContext.RequestAborted);
+            LogCompleted(logger, caller);
             return Ok();
         }
         catch (PreconditionException ex)
         {
+            LogFailed(logger, caller, nameof(PreconditionException), StatusCodes.Status409Conflict);
             return Problem(ex.Message, statusCode: StatusCodes.Status409Conflict);
         }
-        catch (Exception ex) when (ex is AcmeProtocolException or HttpRequestException or IOException or Azure.RequestFailedException or OperationCanceledException)
+        catch (Exception ex)
         {
+            // Exception messages can contain CA responses or sensitive state.
+            var cause = ex is AggregateException { InnerException: { } inner } ? inner : ex;
+            int? status = cause switch
+            {
+                AcmeProtocolException acme => (int)acme.StatusCode,
+                Azure.RequestFailedException storage => storage.Status,
+                HttpRequestException http => (int?)http.StatusCode,
+                _ => null
+            };
+            LogFailed(logger, caller, cause.GetType().Name, status);
             return Problem("Could not confirm account key rollover. Keep all account files and retry the rollover. If it still fails, check storage and CA support for ES384.",
                 statusCode: StatusCodes.Status502BadGateway);
         }
     }
+
+    [LoggerMessage(LogLevel.Information, "ACME account rollover request completed for ES384. Caller: {Caller}")]
+    private static partial void LogCompleted(ILogger logger, string caller);
+
+    [LoggerMessage(LogLevel.Error, "ACME account rollover failed. Caller: {Caller}, Failure: {Failure}, Status: {Status}")]
+    private static partial void LogFailed(ILogger logger, string caller, string failure, int? status);
 }

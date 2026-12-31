@@ -74,6 +74,8 @@ public sealed class AcmeClient : IDisposable
 
     public async Task<AcmeDirectoryResource> GetDirectoryAsync(CancellationToken cancellationToken = default) => await EnsureDirectoryAsync(forceRefresh: false, cancellationToken).ConfigureAwait(false);
 
+    public Task<AcmeDirectoryResource> RefreshDirectoryAsync(CancellationToken cancellationToken = default) => EnsureDirectoryAsync(forceRefresh: true, cancellationToken);
+
     public async Task<AcmeAccountHandle> CreateAccountAsync(
         AcmeSigner signer,
         AcmeNewAccountRequest request,

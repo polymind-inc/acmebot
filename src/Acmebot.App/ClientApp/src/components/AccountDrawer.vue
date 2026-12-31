@@ -2,6 +2,7 @@
 import { AlertTriangle, ChevronDown, Copy, Info, KeyRound, LoaderCircle, RefreshCw, X } from 'lucide-vue-next';
 
 import type { AccountInfo } from '@/api/types';
+import { getRolloverAction } from '@/utils/account';
 
 defineProps<{
   account: AccountInfo | null;
@@ -135,19 +136,25 @@ const emit = defineEmits<{
             </div>
             <template v-if="account.signingAlgorithm !== 'ES384'">
               <p
-                v-if="account.keyChangeSupported === false"
+                v-if="account.rolloverPending && !account.canRollover"
+                class="account-drawer__note"
+              >
+                Rollover is incomplete. Ask an administrator with the Acmebot.ManageAccount role to resume it.
+              </p>
+              <p
+                v-else-if="!account.rolloverPending && account.keyChangeSupported === false"
                 class="account-drawer__note"
               >
                 This CA does not advertise keyChange. Contact the CA about switching to P-384.
               </p>
               <p
-                v-else-if="!account.keyChangeSupported"
+                v-else-if="!account.rolloverPending && !account.keyChangeSupported"
                 class="account-drawer__note"
               >
                 This server does not report whether the account key can be changed.
               </p>
               <p
-                v-else-if="!account.canRollover"
+                v-else-if="!getRolloverAction(account)"
                 class="account-drawer__note"
               >
                 Ask an administrator with the Acmebot.ManageAccount role to switch to P-384.
@@ -157,14 +164,18 @@ const emit = defineEmits<{
                 class="rollover"
               >
                 <summary>
-                  Switch to P-384
+                  {{ account.rolloverPending ? 'Resume key rollover' : 'Switch to P-384' }}
                   <ChevronDown
                     :size="16"
                     aria-hidden="true"
                   />
                 </summary>
                 <div class="rollover-review">
-                  <p>
+                  <p v-if="account.rolloverPending">
+                    Acmebot will check whether the CA accepted the saved key and finish the switch if possible.
+                    Keep all account files until recovery completes.
+                  </p>
+                  <p v-else>
                     All workers will use <strong>ES384 (P-384)</strong> to sign ACME requests.
                     Your account URL and certificate keys will stay the same.
                   </p>
@@ -184,7 +195,7 @@ const emit = defineEmits<{
                       :size="16"
                       aria-hidden="true"
                     />
-                    {{ loading ? 'Switching to P-384…' : 'Confirm switch to P-384' }}
+                    {{ loading ? 'Updating key…' : account.rolloverPending ? 'Confirm recovery' : 'Confirm switch to P-384' }}
                   </button>
                 </div>
               </details>

@@ -1,4 +1,5 @@
 ﻿using Acmebot.Acme;
+using Acmebot.Acme.Models;
 using Acmebot.App.Acme;
 using Acmebot.App.Models;
 using Acmebot.App.Options;
@@ -29,29 +30,35 @@ public class GetAccount(
             return Unauthorized();
         }
 
-        var acmeContext = await acmeClientFactory.CreateClientAsync();
+        var token = req.HttpContext.RequestAborted;
+        var acmeContext = await acmeClientFactory.CreateClientAsync(token);
+        var directory = await acmeContext.Client.RefreshDirectoryAsync(token);
+        var pending = await acmeClientFactory.IsRolloverPendingAsync(acmeContext, token);
 
         req.HttpContext.Response.Headers.CacheControl = "no-store";
-        return Ok(CreateAccountItem(acmeContext, _directoryUrl, AppRoleService.CanRolloverAccountKey(User)));
+        return Ok(CreateAccountItem(acmeContext, _directoryUrl, AppRoleService.CanRolloverAccountKey(User), directory, pending));
     }
 
-    internal static AccountItem CreateAccountItem(AcmeClientContext acmeContext, Uri directoryUrl, bool canRollover = false)
+    internal static AccountItem CreateAccountItem(AcmeClientContext acmeContext, Uri directoryUrl, bool canRollover = false,
+        AcmeDirectoryResource? directory = null, bool pending = false)
     {
         ArgumentNullException.ThrowIfNull(acmeContext);
         ArgumentNullException.ThrowIfNull(directoryUrl);
+        directory ??= acmeContext.Directory;
 
         return new AccountItem
         {
             DirectoryUrl = directoryUrl,
             SigningAlgorithm = acmeContext.Signer.Algorithm,
-            KeyChangeSupported = acmeContext.Directory.KeyChange is not null,
+            KeyChangeSupported = directory.KeyChange is not null,
+            RolloverPending = pending,
             CanRollover = canRollover,
-            CaaIdentities = acmeContext.Directory.Metadata?.CaaIdentities ?? [],
+            CaaIdentities = directory.Metadata?.CaaIdentities ?? [],
             DnsPersist01 = new DnsPersist01MetadataItem
             {
-                PreProvisioningMetadataAvailable = AcmeDnsPersist01Validation.IsPreProvisioningAvailable(acmeContext.Directory),
-                IssuerDomainNames = acmeContext.Directory.Metadata?.IssuerDomainNames ?? [],
-                AccountHashPrefix = acmeContext.Directory.Metadata?.AccountHashPrefix
+                PreProvisioningMetadataAvailable = AcmeDnsPersist01Validation.IsPreProvisioningAvailable(directory),
+                IssuerDomainNames = directory.Metadata?.IssuerDomainNames ?? [],
+                AccountHashPrefix = directory.Metadata?.AccountHashPrefix
             }
         };
     }

@@ -14,6 +14,18 @@ internal static class AccountKeyRollover
         public required AccountKey Key { get; init; }
     }
 
+    internal static async Task<bool> IsPendingAsync(IAcmeStateStore store, AcmeClientContext context, CancellationToken token)
+    {
+        if (context.Signer.Algorithm == "ES384")
+        {
+            return false;
+        }
+
+        var candidate = await store.LoadAsync<Candidate>(CandidatePath, token);
+        return candidate is not null && candidate.AccountUrl == context.Account.AccountUrl.OriginalString &&
+            candidate.PreviousThumbprint == context.Signer.GetThumbprint();
+    }
+
     public static async Task RunAsync(IAcmeStateStore store, AcmeClient client, CancellationToken cancellationToken)
     {
         var stateLock = await store.AcquireLockAsync(cancellationToken);
@@ -93,8 +105,10 @@ internal static class AccountKeyRollover
             await client.ChangeAccountKeyAsync(account.ToAccountHandle(signer), next, token);
         }
 
-        token.ThrowIfCancellationRequested();
-        await store.SaveAsync(candidate.Key, "account_key.json", token);
+        // The CA has committed the change. A disconnected caller or lost lease must
+        // not interrupt promotion. Every worker writes the same create-only candidate.
+        using var promotion = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await store.SaveAsync(candidate.Key, "account_key.json", promotion.Token);
     }
 
     private static void RequireKeyChange(AcmeDirectoryResource directory)

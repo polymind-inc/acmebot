@@ -40,7 +40,8 @@ public sealed class AccountCommandTests
         if (format == "json")
         {
             using var document = JsonDocument.Parse(output.ToString());
-            Assert.Equal(6, document.RootElement.EnumerateObject().Count());
+            Assert.Equal(7, document.RootElement.EnumerateObject().Count());
+            Assert.False(document.RootElement.GetProperty("rolloverPending").GetBoolean());
             Assert.True(document.RootElement.GetProperty("keyChangeSupported").GetBoolean());
             Assert.Equal(algorithm, document.RootElement.GetProperty("signingAlgorithm").GetString());
             Assert.False(document.RootElement.TryGetProperty("accountUri", out _));
@@ -168,6 +169,7 @@ public sealed class AccountCommandTests
             {
                 response["signingAlgorithm"] = algorithm;
                 response["keyChangeSupported"] = true;
+                response["rolloverPending"] = false;
                 response["canRollover"] = false;
             }
             if (!omitMetadata)

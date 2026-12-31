@@ -142,6 +142,8 @@ The account URL is not included in table or JSON output.
 
 `account show` reports the signing algorithm, CA key change support and your rollover permission. Older servers may show **Unknown**.
 
+If rollover is pending, preserve all account files and retry `acmebot account rollover --confirm` to check whether the CA accepted the candidate.
+
 ### `account rollover`
 
 Switch an existing ACME account to P-384 (ES384) while keeping its account URL. Requires `Acmebot.ManageAccount` even when certificate roles are optional. Review [rollover precautions and recovery](/guide/dashboard#account-key-rollover) before confirming.

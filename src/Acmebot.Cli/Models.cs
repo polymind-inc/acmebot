@@ -10,6 +10,9 @@ internal sealed class AccountItem
     [JsonPropertyName("keyChangeSupported")]
     public bool? KeyChangeSupported { get; set; }
 
+    [JsonPropertyName("rolloverPending")]
+    public bool? RolloverPending { get; set; }
+
     [JsonPropertyName("canRollover")]
     public bool? CanRollover { get; set; }
 

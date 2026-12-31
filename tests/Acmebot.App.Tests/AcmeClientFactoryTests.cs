@@ -439,11 +439,16 @@ public sealed class AcmeClientFactoryTests
         var old = await first.CreateClientAsync(token);
         Assert.Equal("ES256", old.Signer.Algorithm);
 
+        handler.SupportsRollover = false;
         using var retry = CreateFactory(store, http);
+        var restarted = await retry.CreateClientAsync(token);
+        Assert.Null(restarted.Directory.KeyChange);
+        Assert.True(await retry.IsRolloverPendingAsync(restarted, token));
         if (matches)
         {
             await retry.RolloverAsync(token);
             Assert.Equal("ES384", (await first.CreateClientAsync(token)).Signer.Algorithm);
+            Assert.False(await retry.IsRolloverPendingAsync(await retry.CreateClientAsync(token), token));
         }
         else
         {
@@ -453,6 +458,95 @@ public sealed class AcmeClientFactoryTests
 
         Assert.Equal(1, handler.Changes);
         Assert.Equal(1, handler.Lookups);
+    }
+
+    [Fact]
+    public async Task Rollover_RequestCancelledDuringPromotionStillSavesAcceptedKey()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var handler = new AccountHandler { SupportsRollover = true };
+        using var http = new HttpClient(handler);
+        using var factory = CreateFactory(new ObservedStore(store) { OnSave = request.Cancel }, http);
+
+        await factory.RolloverAsync(request.Token);
+
+        Assert.True(request.IsCancellationRequested);
+        Assert.Equal(1, handler.Changes);
+        Assert.Equal("ES384", (await factory.CreateClientAsync(token)).Signer.Algorithm);
+    }
+
+    [Fact]
+    public async Task CachedClients_ShareOverlappingKeyReadsButCheckAgainAfterCompletion()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = new ObservedStore(await CreateLegacyStoreAsync(state));
+        using var http = new HttpClient(new AccountHandler());
+        using var factory = CreateFactory(store, http);
+        var cached = await factory.CreateClientAsync(token);
+        store.Pause = true;
+        var first = factory.CreateClientAsync(token);
+        await store.Reading.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        var second = factory.CreateClientAsync(token);
+        store.Proceed.SetResult();
+        Assert.Same(cached, await first);
+        Assert.Same(cached, await second);
+        Assert.Equal(1, store.Reads);
+        Assert.Same(cached, await factory.CreateClientAsync(token));
+        Assert.Equal(2, store.Reads);
+    }
+
+    private sealed class ObservedStore(IAcmeStateStore inner) : IAcmeStateStore
+    {
+        public Action? OnSave { get; init; }
+        public bool Pause { get; set; }
+        public int Reads;
+        public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Proceed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default) => inner.AcquireLockAsync(cancellationToken);
+
+        public async Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
+        {
+            if (Pause && path == "account_key.json")
+            {
+                Interlocked.Increment(ref Reads);
+                Reading.TrySetResult();
+                await Proceed.Task.WaitAsync(cancellationToken);
+            }
+
+            return await inner.LoadAsync<TState>(path, cancellationToken);
+        }
+
+        public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => inner.TryCreateAsync(value, path, cancellationToken);
+
+        public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default)
+        {
+            OnSave?.Invoke();
+            cancellationToken.ThrowIfCancellationRequested();
+            return inner.SaveAsync(value, path, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task AccountDirectory_RefreshDetectsNewKeyChangeCapability()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        using var handler = new AccountHandler();
+        using var http = new HttpClient(handler);
+        using var factory = CreateFactory(store, http);
+        var context = await factory.CreateClientAsync(token);
+        Assert.Null(context.Directory.KeyChange);
+        handler.SupportsRollover = true;
+        var directory = await context.Client.RefreshDirectoryAsync(token);
+        var item = Functions.Http.GetAccount.CreateAccountItem(context, new Uri("https://acme.example/directory"), directory: directory);
+        Assert.True(item.KeyChangeSupported);
+        Assert.False(await factory.IsRolloverPendingAsync(context, token));
     }
 
     private sealed class TestStateDirectory : IDisposable
@@ -597,7 +691,7 @@ public sealed class AcmeClientFactoryTests
 
     private sealed class AccountHandler : HttpMessageHandler
     {
-        public bool SupportsRollover { get; init; }
+        public bool SupportsRollover { get; set; }
         public bool Interrupt { get; init; }
         public bool Accepted { get; init; }
         public Uri LookupUrl { get; init; } = new("https://acme.example/accounts/1");
@@ -677,7 +771,7 @@ public sealed class AcmeClientFactoryTests
                     response.Content = JsonContent.Create(new { status = "valid" });
                     break;
                 }
-                case "/register" when SupportsRollover:
+                case "/register" when _candidate is not null:
                 {
                     var query = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
                     using var lookup = JsonDocument.Parse(Base64Url.DecodeFromChars(query.GetProperty("payload").GetString()!));

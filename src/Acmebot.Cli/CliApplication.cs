@@ -135,7 +135,11 @@ internal static class CliApplication
         EnsureNoExtraArguments(commandLine, 2);
 
         var account = await client.GetAccountAsync(cancellationToken);
-        if (account.SigningAlgorithm == "ES256")
+        if (account.RolloverPending == true)
+        {
+            await error.WriteLineAsync("Warning: Account rollover is incomplete. Keep the account files and retry 'acmebot account rollover --confirm' to recover.");
+        }
+        else if (account.SigningAlgorithm == "ES256")
         {
             await error.WriteLineAsync(account.KeyChangeSupported == true
                 ? "Warning: The ACME account uses ES256 (P-256). An administrator can use 'acmebot account rollover' to switch to ES384."

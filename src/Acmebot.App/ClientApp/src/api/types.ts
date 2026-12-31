@@ -31,6 +31,7 @@ export interface AccountInfo {
   directoryUrl: string;
   signingAlgorithm?: string | null;
   keyChangeSupported?: boolean;
+  rolloverPending?: boolean;
   canRollover?: boolean;
   caaIdentities: string[];
   dnsPersist01?: {

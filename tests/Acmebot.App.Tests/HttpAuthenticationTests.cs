@@ -6,6 +6,7 @@ using Acmebot.App.Services;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Xunit;
 
@@ -39,7 +40,7 @@ public sealed class HttpAuthenticationTests
             nameof(RenewCertificate) => await new RenewCertificate(accessor, roles, null!, null!).HttpStart(context.Request, "certificate", null!),
             nameof(RevokeCertificate) => await new RevokeCertificate(accessor, roles, null!, null!, null!).HttpStart(context.Request, "certificate"),
             nameof(UpdateCertificatePolicy) => await new UpdateCertificatePolicy(accessor, roles, null!).HttpStart(context.Request, "certificate", null!),
-            nameof(RolloverAccountKey) => await new RolloverAccountKey(accessor, null!).HttpStart(context.Request),
+            nameof(RolloverAccountKey) => await new RolloverAccountKey(accessor, null!, NullLogger<RolloverAccountKey>.Instance).HttpStart(context.Request),
             _ => throw new ArgumentOutOfRangeException(nameof(functionName))
         };
 
@@ -52,7 +53,7 @@ public sealed class HttpAuthenticationTests
         using var authentication = new AppServiceAuthenticationScope("true");
         var context = CertificateTestSupport.CreateHttpContext();
         context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("roles", "Acmebot.ManageAccount")], "aad"));
-        var function = new RolloverAccountKey(new HttpContextAccessor { HttpContext = context }, null!);
+        var function = new RolloverAccountKey(new HttpContextAccessor { HttpContext = context }, null!, NullLogger<RolloverAccountKey>.Instance);
         var result = await function.HttpStart(context.Request);
         Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
     }
@@ -98,7 +99,7 @@ public sealed class HttpAuthenticationTests
         {
             nameof(AddCertificate) => await new AddCertificate(accessor, null!, null!, null!).HttpStart(context.Request, null!, null!),
             nameof(GetAccount) => await new GetAccount(accessor, null!, options).HttpStart(context.Request),
-            nameof(RolloverAccountKey) => await new RolloverAccountKey(accessor, null!).HttpStart(context.Request),
+            nameof(RolloverAccountKey) => await new RolloverAccountKey(accessor, null!, NullLogger<RolloverAccountKey>.Instance).HttpStart(context.Request),
             nameof(GetCertificateRenewals) => await new GetCertificateRenewals(accessor, null!, null!).HttpStart(context.Request, null!),
             nameof(GetCertificates) => await new GetCertificates(accessor, null!, null!).HttpStart(context.Request),
             nameof(GetConfiguration) => new GetConfiguration(accessor, null!).HttpStart(context.Request),
