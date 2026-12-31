@@ -317,8 +317,8 @@ public sealed class AcmeClientFactoryTests
         var keyJson = JsonSerializer.Serialize(new { KeyType = keyType, KeyExport = keyExport });
         using var state = new TestStateDirectory();
         Directory.CreateDirectory(state.Path);
-        var accountPath = Path.Combine(state.Path, "account.json");
-        var keyPath = Path.Combine(state.Path, "account_key.json");
+        var accountPath = Path.Join(state.Path, "account.json");
+        var keyPath = Path.Join(state.Path, "account_key.json");
         var cancellationToken = TestContext.Current.CancellationToken;
         await File.WriteAllTextAsync(accountPath, accountJson, cancellationToken);
         await File.WriteAllTextAsync(keyPath, keyJson, cancellationToken);
