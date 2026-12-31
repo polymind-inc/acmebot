@@ -46,7 +46,40 @@ internal static partial class CertificatePolicyFactory
                 : "Option '--name' must be 1 to 127 characters and contain only letters, numbers, and hyphens.");
         }
 
-        var keyType = commandLine.GetOption("key-type")?.ToUpperInvariant() ?? "RSA";
+        var key = ParseKeyPolicy(commandLine, useDefaults: true);
+
+        return new CertificatePolicyItem
+        {
+            CertificateName = certificateName,
+            DnsNames = dnsNames,
+            DnsProviderName = dnsProviderName,
+            KeyType = key.KeyType,
+            KeySize = key.KeySize,
+            KeyCurveName = key.KeyCurveName,
+            ReuseKey = commandLine.HasOption("reuse-key") ? commandLine.GetFlag("reuse-key") : null,
+            DnsAlias = NormalizeDnsNameOption(commandLine.GetOption("dns-alias"), "--dns-alias", allowWildcard: false),
+            Profile = NormalizeOptionalValue(commandLine.GetOption("profile")),
+            Tags = ParseTags(commandLine.GetOptions("tag"))
+        };
+    }
+
+    public static CertificateKeyPolicy CreateKeyPolicyUpdate(CommandLine commandLine)
+    {
+        foreach (var option in new[] { "name", "dns-name", "dns-provider", "dns-alias", "profile", "tag", "reuse-key", "replace-existing", "no-wait" })
+        {
+            if (commandLine.HasOption(option))
+            {
+                throw new CliException($"Option '--{option}' cannot be used with 'certificate update-policy'.");
+            }
+        }
+
+        return ParseKeyPolicy(commandLine, useDefaults: false);
+    }
+
+    private static CertificateKeyPolicy ParseKeyPolicy(CommandLine commandLine, bool useDefaults)
+    {
+        var keyType = commandLine.GetOption("key-type")?.ToUpperInvariant()
+            ?? (useDefaults ? "RSA" : throw new CliException("Option '--key-type' is required."));
         var keyCurveName = NormalizeOptionalValue(commandLine.GetOption("key-curve"));
         int? keySize = null;
 
@@ -57,7 +90,8 @@ internal static partial class CertificatePolicyFactory
                 throw new CliException("Option '--key-curve' can only be used when '--key-type EC' or 'EC-HSM' is specified.");
             }
 
-            keySize = ParseOptionalInt(commandLine.GetOption("key-size")) ?? 2048;
+            keySize = ParseOptionalInt(commandLine.GetOption("key-size"))
+                ?? (useDefaults ? 2048 : throw new CliException("Option '--key-size' is required for RSA keys."));
 
             if (!s_rsaKeySizes.Contains(keySize.Value))
             {
@@ -71,7 +105,8 @@ internal static partial class CertificatePolicyFactory
                 throw new CliException("Option '--key-size' can only be used when '--key-type RSA' or 'RSA-HSM' is specified.");
             }
 
-            keyCurveName = NormalizeEcKeyCurve(keyCurveName) ?? "P-256";
+            keyCurveName = NormalizeEcKeyCurve(keyCurveName)
+                ?? (useDefaults ? "P-256" : throw new CliException("Option '--key-curve' is required for EC keys."));
 
             if (!s_ecKeyCurves.ContainsKey(keyCurveName))
             {
@@ -83,19 +118,7 @@ internal static partial class CertificatePolicyFactory
             throw new CliException("Option '--key-type' must be 'RSA', 'RSA-HSM', 'EC', or 'EC-HSM'.");
         }
 
-        return new CertificatePolicyItem
-        {
-            CertificateName = certificateName,
-            DnsNames = dnsNames,
-            DnsProviderName = dnsProviderName,
-            KeyType = keyType,
-            KeySize = keySize,
-            KeyCurveName = keyCurveName,
-            ReuseKey = commandLine.HasOption("reuse-key") ? commandLine.GetFlag("reuse-key") : null,
-            DnsAlias = NormalizeDnsNameOption(commandLine.GetOption("dns-alias"), "--dns-alias", allowWildcard: false),
-            Profile = NormalizeOptionalValue(commandLine.GetOption("profile")),
-            Tags = ParseTags(commandLine.GetOptions("tag"))
-        };
+        return new CertificateKeyPolicy(keyType, keySize, keyCurveName);
     }
 
     private static Dictionary<string, string>? ParseTags(IReadOnlyList<string> tagValues)

@@ -4,6 +4,25 @@ namespace Acmebot.Cli.Tests;
 
 public sealed class CertificatePolicyTests
 {
+    [Theory]
+    [InlineData("--key-size 2048", "--key-type")]
+    [InlineData("--key-type RSA", "--key-size")]
+    [InlineData("--key-type EC", "--key-curve")]
+    [InlineData("--key-type RSA --key-size 1024", "--key-size")]
+    [InlineData("--key-type EC --key-curve P-999", "--key-curve")]
+    [InlineData("--key-type EC --key-curve P-384 --key-size 2048", "--key-size")]
+    [InlineData("--key-type RSA --key-size 3072 --key-curve P-384", "--key-curve")]
+    [InlineData("--key-type RSA --key-size 3072 --reuse-key", "--reuse-key")]
+    [InlineData("--key-type RSA --key-size 3072 --no-wait", "--no-wait")]
+    public void CreateKeyPolicyUpdate_RejectsMissingOrInvalidOptions(string options, string expectedOption)
+    {
+        var command = CommandLine.Parse(options.Split(' '));
+
+        var exception = Assert.Throws<CliException>(() => CertificatePolicyFactory.CreateKeyPolicyUpdate(command));
+
+        Assert.Contains(expectedOption, exception.Message);
+    }
+
     [Fact]
     public void Create_WithRsaDefaults_CreatesPolicy()
     {

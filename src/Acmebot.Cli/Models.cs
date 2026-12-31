@@ -26,6 +26,11 @@ internal sealed class DnsPersist01MetadataItem
     public string? AccountHashPrefix { get; set; }
 }
 
+internal sealed record CertificateKeyPolicy(
+    string KeyType,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? KeySize,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? KeyCurveName);
+
 internal sealed class CertificatePolicyItem
 {
     [JsonPropertyName("certificateName")]

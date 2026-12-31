@@ -189,6 +189,24 @@ acmebot certificate issue --name wildcard-example-org \
 
 You can also issue these certificates from the dashboard with the **TXT record** validation method. See [DNS Providers](../guide/dns-providers.md#ns-delegated-azure-dns-challenge-zones) for the required delegation and TXT record handling.
 
+### `certificate update-policy`
+
+Updates the [Key Vault key policy](./api#update-certificate-policy) for future renewals. The command completes when Acmebot saves the policy. It leaves the current certificate and renewal schedule unchanged.
+
+```bash
+acmebot certificate update-policy wildcard-example-com --key-type EC --key-curve P-384
+acmebot certificate update-policy api-example-com --key-type RSA --key-size 3072 --json
+```
+
+Specify `--key-type` and exactly one matching parameter. The issuance defaults do not apply.
+
+| Key type | Required option | Values |
+| --- | --- | --- |
+| `RSA`, `RSA-HSM` | `--key-size` | `2048`, `3072`, `4096` |
+| `EC`, `EC-HSM` | `--key-curve` | `P-256`, `P-384`, `P-521`, `P-256K` |
+
+Use `acmebot certificate list --json` to inspect `keyType` and `reuseKey`. Keep the existing HSM protection. The API rejects updates when key reuse is enabled or the certificate is outside the current Acmebot endpoint (HTTP 409, exit code 3). The command cannot change key reuse. When app roles are enforced, the caller needs `Acmebot.IssueCertificate`.
+
 ### `certificate renew`
 
 Starts manual renewal for an existing Key Vault certificate managed by Acmebot. To switch a certificate that Acmebot does not manage, use `certificate issue --replace-existing` instead.

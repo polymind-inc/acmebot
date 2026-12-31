@@ -61,6 +61,7 @@ builder.Services.AddSingleton<AppRoleService>();
 builder.Services.AddSingleton<CertificateQueryService>();
 builder.Services.AddSingleton<DnsZoneQueryService>();
 builder.Services.AddSingleton<CertificateOperationService>();
+builder.Services.AddSingleton<KeyVaultRenewalClient>();
 
 builder.Services.AddSingleton<ILookupClient>(provider =>
 {

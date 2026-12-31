@@ -44,6 +44,11 @@ public partial class CertificatePolicyItem : IValidatableObject
     [JsonPropertyName("certificateId")]
     public string? CertificateId { get; set; }
 
+    // Only renewals use the stored Key Vault policy. Explicit issuance supplies a new policy.
+    [JsonPropertyName("isRenewal")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsRenewal { get; set; }
+
     // Carries the replaceExisting opt-in into the durable workflow so FinalizeOrder can recheck ownership
     // right before writing to Key Vault. AddCertificate always overwrites any value bound from the request body.
     [JsonPropertyName("replaceExisting")]

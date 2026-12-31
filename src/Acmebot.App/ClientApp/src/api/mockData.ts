@@ -1,5 +1,5 @@
 import { ApiError } from './acmebotApi';
-import type { AccountInfo, CertificateItem, CertificatePolicyItem, CertificateRenewalItem, ConfigurationInfo, DnsZoneGroup } from './types';
+import type { AccountInfo, CertificateItem, CertificateKeyPolicy, CertificatePolicyItem, CertificateRenewalItem, ConfigurationInfo, DnsZoneGroup } from './types';
 
 export function getMockConfiguration(): ConfigurationInfo {
   return {
@@ -297,6 +297,18 @@ export async function mockIssueCertificate(policy: CertificatePolicyItem, replac
       tags: policy.tags ? { ...policy.tags } : {},
     },
   ];
+}
+
+export function mockUpdateCertificatePolicy(certificateName: string, policy: CertificateKeyPolicy): void {
+  if (mockCertificates.find((certificate) => certificate.name === certificateName)?.reuseKey) {
+    throw new ApiError('The key policy cannot be changed while key reuse is enabled.', 409);
+  }
+
+  mockCertificates = mockCertificates.map((certificate) =>
+    certificate.name === certificateName
+      ? { ...certificate, keySize: null, keyCurveName: null, ...policy }
+      : certificate,
+  );
 }
 
 export async function mockRenewCertificate(certificateName: string): Promise<void> {

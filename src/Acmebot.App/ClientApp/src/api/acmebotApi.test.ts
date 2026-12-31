@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { CertificatePolicyItem } from './types';
-import { isUnmanagedCertificateConflict, issueCertificate, renewCertificate } from './acmebotApi';
+import { isUnmanagedCertificateConflict, issueCertificate, renewCertificate, updateCertificatePolicy } from './acmebotApi';
 
 const policy: CertificatePolicyItem = { certificateName: 'example', dnsNames: ['example.com'], dnsProviderName: 'Azure DNS', keyType: 'RSA' };
 
@@ -25,6 +25,17 @@ it('sends both JSON headers and polls the operation until completion', async () 
   expect(headers.get('Accept')).toBe('application/json');
   expect(headers.get('Content-Type')).toBe('application/json');
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/certificates', '/api/operations/1', '/api/operations/1']);
+});
+
+it('saves only the key policy without starting or polling a renewal', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+  vi.stubGlobal('fetch', fetch);
+  await updateCertificatePolicy('example', { keyType: 'EC', keyCurveName: 'P-384' });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith('/api/certificates/example/policy', expect.objectContaining({
+    method: 'PATCH',
+    body: JSON.stringify({ keyType: 'EC', keyCurveName: 'P-384' }),
+  }));
 });
 
 it('rejects missing operation locations', async () => {

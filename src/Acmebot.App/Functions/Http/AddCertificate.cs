@@ -65,6 +65,7 @@ public partial class AddCertificate(
         // An unmanaged certificate can still be imported before the workflow writes to Key Vault, so pass the
         // opt-in along for FinalizeOrder to recheck. Only the query parameter may grant it, never the request body.
         certificatePolicyItem.ReplaceExisting = replaceExisting;
+        certificatePolicyItem.IsRenewal = false;
 
         var instanceId = await starter.ScheduleNewOrchestrationInstanceAsync(nameof(CertificateIssuanceOrchestrator.IssueCertificate), certificatePolicyItem);
 

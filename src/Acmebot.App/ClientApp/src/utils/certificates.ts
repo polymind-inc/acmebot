@@ -8,6 +8,29 @@ export interface CertificateStatus {
   label: string;
 }
 
+type KeyPolicy = Pick<CertificateItem, 'keyType' | 'keySize' | 'keyCurveName'>;
+
+function keyParameter({ keyType, keySize, keyCurveName }: KeyPolicy) {
+  return keyType === 'EC' || keyType === 'EC-HSM' ? keyCurveName : keySize;
+}
+
+export function formatKeyParameter(policy: KeyPolicy): string {
+  const value = keyParameter(policy);
+  return typeof value === 'number' ? `${value} bit` : value ?? '';
+}
+
+export function formatKeyPolicy(policy: KeyPolicy): string {
+  return [policy.keyType ?? '-', formatKeyParameter(policy)].filter(Boolean).join(' ');
+}
+
+export function matchesKeyPolicy(policy: KeyPolicy, option: KeyPolicy): boolean {
+  return policy.keyType === option.keyType && keyParameter(policy) === keyParameter(option);
+}
+
+export function canEditKeyPolicy(certificate: CertificateItem): boolean {
+  return certificate.isIssuedByAcmebot && certificate.isSameEndpoint && certificate.reuseKey !== true;
+}
+
 export function displayDnsName(value: string): string {
   try {
     return toUnicode(value);

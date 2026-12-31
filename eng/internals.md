@@ -13,6 +13,14 @@ Each DNS propagation check queries each distinct TXT record name once, ignoring 
 
 For certificates due for renewal, the evaluation activity includes the policy from the certificate it already fetched. Issuance uses this snapshot without reading the certificate again, so changes or deletion after evaluation are not rechecked before issuance starts. Evaluations that do not require renewal omit the policy. Older persisted evaluation results have no policy; the scheduler retains the separate policy retrieval activity for those histories to preserve their call sequence during replay.
 
+## Certificate policy updates and renewals
+
+Policy updates send only key properties. Key Vault retains an omitted key size, so Acmebot sends the matching size alongside an EC curve. An in-progress certificate operation blocks edits.
+
+Manual and scheduled renewals set `isRenewal` on the existing policy snapshot. After checking ownership, `FinalizeOrder` requests a new CSR through the Key Vault REST API with tags and `preserveCertOrder`, omitting `policy` entirely. Key Vault uses its stored policy. The .NET SDK requires a policy and an empty object fails validation. A pending operation can be reused on conflict.
+
+Explicit issuance clears `isRenewal` and supplies the requested policy through the SDK. Older persisted inputs without the flag retain their original behavior. The Durable activity sequence is unchanged.
+
 ## ACME account state
 
 Each state store provides an exclusive initialization lock scoped to the endpoint host. The Blob store uses a 60-second lease on `account.lock`, renewed every 20 seconds. The file system store holds `account.lock` open with exclusive sharing on the shared file system. When account state is incomplete, workers acquire the lock and reread state before creating an account. They hold the lock until initialization finishes, so concurrent workers reuse the same account and key. Workers loading a complete account and cached clients do not acquire the lock.

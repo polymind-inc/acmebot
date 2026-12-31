@@ -6,7 +6,7 @@ description: "Acmebot HTTP API reference: the same-origin endpoints behind the d
 
 The dashboard uses these same-origin HTTP endpoints. They define the integration surface and operation lifecycle.
 
-All endpoints expect authenticated requests. Issue, renew, and revoke operations may also require app roles when `Acmebot__RequireAppRoles=true`.
+All endpoints expect authenticated requests. Certificate changes may also require app roles when `Acmebot__RequireAppRoles=true`.
 
 ## Authentication
 
@@ -19,7 +19,7 @@ Accept: application/json
 
 The HTTP triggers use anonymous trigger authorization internally, but the application code rejects requests without an authenticated user. A Functions host key by itself does not satisfy the dashboard or API authentication checks.
 
-When app role enforcement is enabled, issue and renew operations require `Acmebot.IssueCertificate`, and revoke operations require `Acmebot.RevokeCertificate`.
+When app role enforcement is enabled, issuance, renewal, and policy updates require `Acmebot.IssueCertificate`, and revocation requires `Acmebot.RevokeCertificate`.
 
 ## Endpoints
 
@@ -29,6 +29,7 @@ When app role enforcement is enabled, issue and renew operations require `Acmebo
 | `GET` | `/api/configuration` | Show current ACME, general, and DNS provider settings without credential values. |
 | `GET` | `/api/certificates` | List certificates from Key Vault. |
 | `POST` | `/api/certificates` | Start certificate issuance. |
+| `PATCH` | `/api/certificates/{certificateName}/policy` | Change the key policy for future renewals. |
 | `POST` | `/api/certificates/{certificateName}/renew` | Start manual renewal. |
 | `POST` | `/api/certificates/{certificateName}/revoke` | Revoke a certificate through the ACME certificate authority. |
 | `GET` | `/api/dns-zones` | List DNS zones from configured providers. |
@@ -260,6 +261,22 @@ Returns automatic renewal status for certificates visible to Acmebot.
 | `attention` | `Retrying`, `Stopped`, `Needs attention` | Renewal failed and will be retried, or the scheduler is not running. See `message`. |
 | `disabled` | `Disabled` | The certificate is disabled, so automatic renewal is paused. |
 | `neutral` | `Not managed` | The certificate is not managed by the current Acmebot endpoint. |
+
+## Update Certificate Policy
+
+```http
+PATCH /api/certificates/example-com/policy
+Content-Type: application/json
+Accept: application/json
+
+{"keyType":"EC","keyCurveName":"P-384"}
+```
+
+For `RSA` or `RSA-HSM`, send only `keyType` and `keySize` (2048, 3072, or 4096). For `EC` or `EC-HSM`, send only `keyType` and `keyCurveName` (P-256, P-384, P-521, or P-256K). Keep the existing HSM protection. CA support varies.
+
+Returns `200 OK` after saving the key policy for future renewals. The certificate list shows the saved policy. The current certificate and key reuse setting remain unchanged.
+
+Invalid settings return `400` and missing certificates return `404`. Acmebot returns `409` when key reuse is enabled, a [Key Vault operation is pending](../guide/troubleshooting#pending-key-vault-operation-blocks-a-policy-update), or the certificate belongs to another issuer or ACME endpoint host. After a `409`, check the saved policy before retrying.
 
 ## Manual Renewal
 

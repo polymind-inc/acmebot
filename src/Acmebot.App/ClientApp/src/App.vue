@@ -2,9 +2,9 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { AlertTriangle, BadgeCheck, CircleSlash, ExternalLink, Info, PowerOff, Settings, Shield, ShieldAlert, ShieldCheck, UserRound, X } from 'lucide-vue-next';
 
-import { formatApiError, getAccount, getCertificateRenewals, getCertificates, getConfiguration, getDnsZones, isUnmanagedCertificateConflict, issueCertificate, renewCertificate, revokeCertificate } from '@/api/acmebotApi';
+import { formatApiError, getAccount, getCertificateRenewals, getCertificates, getConfiguration, getDnsZones, isUnmanagedCertificateConflict, issueCertificate, renewCertificate, revokeCertificate, updateCertificatePolicy } from '@/api/acmebotApi';
 import { getLatestRelease } from '@/api/releases';
-import type { AccountInfo, CertificateItem, CertificatePolicyItem, CertificateRenewalItem, ConfigurationInfo, DnsZoneGroup, ReleaseInfo } from '@/api/types';
+import type { AccountInfo, CertificateItem, CertificateKeyPolicy, CertificatePolicyItem, CertificateRenewalItem, ConfigurationInfo, DnsZoneGroup, ReleaseInfo } from '@/api/types';
 import AccountDrawer from '@/components/AccountDrawer.vue';
 import AddCertificateDialog from '@/components/AddCertificateDialog.vue';
 import CertificateTable from '@/components/CertificateTable.vue';
@@ -276,6 +276,10 @@ async function runCertificateOperation(title: string, message: string, action: (
   } finally {
     operation.active = false;
   }
+}
+
+async function handleUpdatePolicy(name: string, policy: CertificateKeyPolicy): Promise<void> {
+  await runCertificateOperation('Saving certificate policy', `Updating the key policy for ${name}...`, () => updateCertificatePolicy(name, policy));
 }
 
 async function handleIssueCertificate(policy: CertificatePolicyItem): Promise<void> {
@@ -592,6 +596,7 @@ async function confirmRevokeCertificate(): Promise<void> {
       :renewal="selectedCertificateRenewal"
       :renewal-loading="renewalState.loading"
       @close="selectedCertificate = null"
+      @update-policy="handleUpdatePolicy"
       @renew="handleRenewCertificate"
       @revoke="handleRevokeCertificate"
       @copy="handleCopy"

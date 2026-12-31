@@ -24,6 +24,8 @@ import type { CertificateCategory, CertificateItem, CertificateRenewalItem, Cert
 import {
   displayDnsName,
   formatDate,
+  formatKeyParameter,
+  formatKeyPolicy,
   getCategoryLabel,
   getCertificateCategory,
   getCertificateStatus,
@@ -84,7 +86,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor((certificate) => getCategoryLabel(getCertificateCategory(certificate)), { id: 'category', header: 'Category' }),
   columnHelper.accessor('expiresOn', { header: 'Expires' }),
   columnHelper.display({ id: 'autoRenewal', header: 'Auto Renewal', enableSorting: false }),
-  columnHelper.accessor((certificate) => `${certificate.keyType ?? ''} ${certificate.keySize ?? certificate.keyCurveName ?? ''}`, { id: 'key', header: 'Key' }),
+  columnHelper.accessor(formatKeyPolicy, { id: 'key', header: 'Key policy' }),
   columnHelper.display({ id: 'actions', header: '', enableSorting: false }),
 ]);
 
@@ -579,16 +581,12 @@ function getRenewalIcon(renewal: CertificateRenewalItem | null) {
                       </span>
                     </div>
                   </td>
-                  <td data-label="Key">
+                  <td data-label="Key policy">
                     <span>{{ row.original.keyType ?? '-' }}</span>
                     <span
-                      v-if="row.original.keySize"
+                      v-if="formatKeyParameter(row.original)"
                       class="cell-subtext"
-                    >{{ row.original.keySize }} bit</span>
-                    <span
-                      v-else-if="row.original.keyCurveName"
-                      class="cell-subtext"
-                    >{{ row.original.keyCurveName }}</span>
+                    >{{ formatKeyParameter(row.original) }}</span>
                   </td>
                   <td class="row-actions-cell">
                     <button

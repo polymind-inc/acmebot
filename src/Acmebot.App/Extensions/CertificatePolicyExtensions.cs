@@ -6,6 +6,21 @@ namespace Acmebot.App.Extensions;
 
 internal static class CertificatePolicyExtensions
 {
+    public static CertificatePolicy ToCertificatePolicy(this CertificateKeyPolicy key)
+    {
+        // Sending the entire snapshot could undo unrelated edits made directly in Key Vault.
+        var policy = new CertificatePolicy { KeyType = key.KeyType, KeySize = key.KeySize };
+
+        if (key.KeyCurveName is not null)
+        {
+            // Key Vault retains the previous size when PATCH only changes the curve.
+            policy.KeySize = key.CurveSize;
+            policy.KeyCurveName = key.KeyCurveName;
+        }
+
+        return policy;
+    }
+
     public static CertificatePolicy ToCertificatePolicy(this CertificatePolicyItem certificatePolicyItem)
     {
         var subjectAlternativeNames = new SubjectAlternativeNames();

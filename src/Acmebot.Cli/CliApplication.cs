@@ -201,6 +201,7 @@ internal static class CliApplication
         {
             "list" => await ListCertificatesAsync(commandLine, 2, options, client, output, cancellationToken),
             "issue" => await IssueCertificateAsync(commandLine, 2, options, client, output, error, cancellationToken),
+            "update-policy" => await UpdateCertificatePolicyAsync(commandLine, 2, options, client, output, cancellationToken),
             "renew" => await RenewCertificateAsync(commandLine, 2, options, client, output, error, cancellationToken),
             "revoke" => await RevokeCertificateAsync(commandLine, 2, options, client, output, cancellationToken),
             _ => throw new CliException($"Unknown certificate subcommand '{commandLine.Arguments[1]}'.")
@@ -315,6 +316,23 @@ internal static class CliApplication
         }
 
         return await WriteOperationAsync(operationLocation, ShouldWait(commandLine), options, client, output, error, cancellationToken);
+    }
+
+    private static async Task<int> UpdateCertificatePolicyAsync(
+        CommandLine commandLine,
+        int commandOffset,
+        CliOptions options,
+        AcmebotApiClient client,
+        TextWriter output,
+        CancellationToken cancellationToken)
+    {
+        var certificateName = GetSingleArgument(commandLine, commandOffset, "certificate name");
+        var policy = CertificatePolicyFactory.CreateKeyPolicyUpdate(commandLine);
+
+        await client.UpdateCertificatePolicyAsync(certificateName, policy, cancellationToken);
+        await OutputFormatter.WriteCertificateCommandResultAsync(output, certificateName, "policy updated", options.OutputFormat, cancellationToken);
+
+        return ExitCodes.Success;
     }
 
     private static async Task<int> RenewCertificateAsync(

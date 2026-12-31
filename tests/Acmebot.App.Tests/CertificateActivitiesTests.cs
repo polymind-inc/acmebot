@@ -42,6 +42,7 @@ public sealed class CertificateActivitiesTests
         Assert.Equal(1, client.GetCount);
         Assert.Equal(expectedRequests, handler.RequestCount);
         var policy = Assert.IsType<Acmebot.App.Models.CertificatePolicyItem>(evaluation.CertificatePolicy);
+        Assert.True(policy.IsRenewal);
         Assert.Equal("example-com", policy.CertificateName);
         Assert.Equal(new[] { "example.com", "*.example.com" }, policy.DnsNames);
         Assert.Equal("Azure DNS", policy.DnsProviderName);
@@ -165,7 +166,7 @@ public sealed class CertificateActivitiesTests
         => new(options, new ExistingAccountStore(), () => new AcmeClient(httpClient, options.Value.Endpoint));
 
     private static CertificateActivities CreateActivities(AcmeClientFactory factory, CertificateClient client, IOptions<AcmebotOptions> options)
-        => new(factory, client, new CertificateOperationService(factory, client), options);
+        => new(factory, client, new CertificateOperationService(factory, client, options), options);
 
     private static KeyVaultCertificateWithPolicy CreateCertificate(DateTimeOffset expiresOn, string? certificateId = null, bool includePolicy = true)
     {
