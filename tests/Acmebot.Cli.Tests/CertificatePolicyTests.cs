@@ -155,8 +155,10 @@ public sealed class CertificatePolicyTests
         Assert.Equal("A wildcard can only be the leftmost DNS label.", ex.Message);
     }
 
-    [Fact]
-    public void Create_WithEcDefaultsToP256()
+    [Theory]
+    [InlineData("EC")]
+    [InlineData("EC-HSM")]
+    public void Create_WithEcKeyType_DefaultsToP384(string keyType)
     {
         var policy = CertificatePolicyFactory.Create(CommandLine.Parse(
         [
@@ -167,16 +169,19 @@ public sealed class CertificatePolicyTests
             "--dns-provider",
             "Azure DNS",
             "--key-type",
-            "EC"
+            keyType
         ]));
 
-        Assert.Equal("EC", policy.KeyType);
+        Assert.Equal(keyType, policy.KeyType);
         Assert.Null(policy.KeySize);
-        Assert.Equal("P-256", policy.KeyCurveName);
+        Assert.Equal("P-384", policy.KeyCurveName);
     }
 
-    [Fact]
-    public void Create_WithLowercaseEcCurve_NormalizesCurveName()
+    [Theory]
+    [InlineData("ec", "p-256k", "EC", "P-256K")]
+    [InlineData("ec", "p-256", "EC", "P-256")]
+    [InlineData("ec-hsm", "p-256", "EC-HSM", "P-256")]
+    public void Create_WithLowercaseEcCurve_NormalizesCurveName(string keyType, string curve, string expectedType, string expectedCurve)
     {
         var policy = CertificatePolicyFactory.Create(CommandLine.Parse(
         [
@@ -187,14 +192,14 @@ public sealed class CertificatePolicyTests
             "--dns-provider",
             "Azure DNS",
             "--key-type",
-            "ec",
+            keyType,
             "--key-curve",
-            "p-256k"
+            curve
         ]));
 
-        Assert.Equal("EC", policy.KeyType);
+        Assert.Equal(expectedType, policy.KeyType);
         Assert.Null(policy.KeySize);
-        Assert.Equal("P-256K", policy.KeyCurveName);
+        Assert.Equal(expectedCurve, policy.KeyCurveName);
     }
 
     [Fact]
@@ -215,26 +220,6 @@ public sealed class CertificatePolicyTests
         Assert.Equal("RSA-HSM", policy.KeyType);
         Assert.Equal(2048, policy.KeySize);
         Assert.Null(policy.KeyCurveName);
-    }
-
-    [Fact]
-    public void Create_WithEcHsmKeyType_DefaultsToP256()
-    {
-        var policy = CertificatePolicyFactory.Create(CommandLine.Parse(
-        [
-            "certificate",
-            "issue",
-            "--dns-name",
-            "example.com",
-            "--dns-provider",
-            "Azure DNS",
-            "--key-type",
-            "EC-HSM"
-        ]));
-
-        Assert.Equal("EC-HSM", policy.KeyType);
-        Assert.Null(policy.KeySize);
-        Assert.Equal("P-256", policy.KeyCurveName);
     }
 
     [Fact]

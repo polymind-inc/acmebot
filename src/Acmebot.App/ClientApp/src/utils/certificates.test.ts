@@ -1,7 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { CertificateItem } from '@/api/types';
-import { canEditKeyPolicy, formatKeyPolicy, getCertificateStatus, getPrimaryZone, matchesKeyPolicy } from './certificates';
+import { canEditKeyPolicy, defaultKeyOptions, formatKeyPolicy, getCertificateStatus, getIssueKeyPolicy, getPrimaryZone, matchesKeyPolicy } from './certificates';
+
+it('defaults to RSA 2048 and uses P-384 when switching to EC unless a curve is selected', () => {
+  expect(getIssueKeyPolicy(defaultKeyOptions)).toStrictEqual({ keyType: 'RSA', keySize: 2048 });
+  const ec = { ...defaultKeyOptions, keyType: 'EC' as const };
+  expect(getIssueKeyPolicy(ec)).toStrictEqual({ keyType: 'EC', keyCurveName: 'P-384' });
+  expect(getIssueKeyPolicy({ ...ec, keyCurveName: 'P-256' })).toStrictEqual({ keyType: 'EC', keyCurveName: 'P-256' });
+});
 
 const certificate: CertificateItem = {
   id: '1',

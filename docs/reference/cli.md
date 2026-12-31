@@ -165,13 +165,15 @@ acmebot certificate issue --dns-name "*.example.com" --dns-provider "Azure DNS"
 | `--dns-provider <value>` | DNS provider display name, such as `Azure DNS` or `Cloudflare`. Required. When `--dns-alias` is set, this provider must manage the DNS alias zone. |
 | `--key-type <type>` | Certificate key type. Valid values are `RSA`, `RSA-HSM`, `EC`, and `EC-HSM`. The `-HSM` variants require a Premium-tier Key Vault and are available only through the CLI and API. The dashboard's Issue Certificate form does not offer them, but it displays certificates that use them. Defaults to `RSA`. |
 | `--key-size <size>` | RSA/RSA-HSM key size. Valid values are `2048`, `3072`, and `4096`. Defaults to `2048`. Valid only with `--key-type RSA` or `--key-type RSA-HSM`. |
-| `--key-curve <curve>` | EC/EC-HSM key curve. Valid values are `P-256`, `P-384`, `P-521`, and `P-256K`. Defaults to `P-256`. Valid only with `--key-type EC` or `--key-type EC-HSM`. |
+| `--key-curve <curve>` | EC/EC-HSM key curve. Valid values are `P-256`, `P-384`, `P-521`, and `P-256K`. Defaults to `P-384`. Valid only with `--key-type EC` or `--key-type EC-HSM`. |
 | `--reuse-key` | Reuse the existing Key Vault certificate key. |
 | `--dns-alias <value>` | DNS-01 validation alias. Omit the `_acme-challenge` prefix. |
 | `--profile <value>` | ACME profile to request for this certificate. If omitted, Acmebot uses the deployment-level preferred profile when configured. |
 | `--tag <name=value>` | Key Vault certificate tag. Repeatable. The `Acmebot` tag name is reserved. |
 | `--replace-existing` | Replace an existing Key Vault certificate with the same name that Acmebot does not manage. Without this option, the CLI fails instead of replacing it. |
 | `--no-wait` | Return after the operation is accepted instead of polling until completion. |
+
+If your issuance scripts depend on P-256, pass `--key-curve P-256` explicitly. Renewals use the existing certificate's key policy.
 
 By default, `certificate issue` waits for the Durable Functions operation to complete and prints the operation instance ID. Use `--no-wait` for asynchronous scripts.
 

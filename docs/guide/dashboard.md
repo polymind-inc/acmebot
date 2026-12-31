@@ -96,7 +96,9 @@ To switch a certificate that Acmebot does not manage, such as one imported from 
 | RSA | `2048`, `3072`, `4096` |
 | EC | `P-256`, `P-384`, `P-521`, `P-256K` |
 
-The default is RSA 2048. Use EC only when the consuming service supports the selected curve. Turn on **Reuse key on renewal** to keep the same private key when the certificate is renewed.
+The form defaults to RSA 2048. When you select EC, the default curve is `P-384`. If your service requires `P-256`, select it explicitly. Existing certificates keep their configured key policy on renewal.
+
+Turn on **Reuse key on renewal** to keep the same private key when the certificate is renewed.
 
 ### ACME Profile
 
