@@ -27,6 +27,8 @@ public sealed class GetAccountTests
         Assert.Equal(["authority.example", "ca.example.net"], result.CaaIdentities);
 
         var response = System.Text.Json.JsonSerializer.SerializeToElement(result);
+        Assert.Equal("ES256", response.GetProperty("signingAlgorithm").GetString());
+        Assert.Equal(["caaIdentities", "directoryUrl", "dnsPersist01", "signingAlgorithm"], response.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.False(response.TryGetProperty("accountUri", out _));
         Assert.DoesNotContain(s_accountUrl.OriginalString, response.GetRawText());
     }

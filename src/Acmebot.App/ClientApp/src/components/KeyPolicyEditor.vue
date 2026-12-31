@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { nextTick, ref, shallowRef } from 'vue';
+import { computed, nextTick, ref, shallowRef } from 'vue';
 import { KeyRound, Pencil } from 'lucide-vue-next';
 
 import { ecKeyCurves, rsaKeySizes, type CertificateItem, type CertificateKeyPolicy } from '@/api/types';
-import { canEditKeyPolicy, formatActiveKey, formatKeyNote, formatKeyPolicy, matchesKeyPolicy } from '@/utils/certificates';
+import { canEditKeyPolicy, formatActiveKey, formatKeyNote, formatKeyPolicy, getCurveWarning, isDeprecatedCurve, matchesKeyPolicy } from '@/utils/certificates';
 
 const props = defineProps<{ certificate: CertificateItem; busy: boolean }>();
 const emit = defineEmits<{ save: [policy: CertificateKeyPolicy] }>();
@@ -15,6 +15,7 @@ const options = [
 ];
 const current = options.find((option) => matchesKeyPolicy(props.certificate, option));
 const selected = shallowRef(current);
+const warning = computed(() => getCurveWarning(props.certificate));
 const editing = ref(false);
 const editButton = ref<HTMLButtonElement>();
 const select = ref<HTMLSelectElement>();
@@ -38,6 +39,10 @@ async function setEditing(value: boolean): Promise<void> {
         <span>Key</span>
         <strong>{{ formatActiveKey(certificate) }}</strong>
         <span v-if="formatKeyNote(certificate)">{{ formatKeyNote(certificate) }}</span>
+        <small
+          v-if="warning"
+          class="curve-warning"
+        >{{ warning }}</small>
       </div>
       <button
         v-if="canEditKeyPolicy(certificate)"
@@ -77,6 +82,11 @@ async function setEditing(value: boolean): Promise<void> {
             {{ formatKeyPolicy(option) }}
           </option>
         </select>
+        <small
+          v-if="isDeprecatedCurve(selected?.keyCurveName)"
+          class="curve-warning"
+          role="status"
+        >{{ selected?.keyCurveName }} is deprecated. Choose P-384 for the next renewal.</small>
       </label>
       <small>Applies at the next renewal.</small>
       <button
@@ -116,7 +126,7 @@ async function setEditing(value: boolean): Promise<void> {
   font-weight: 700;
 }
 
-.key-policy small {
+.key-policy > small {
   flex: 1 1 180px;
   color: var(--color-muted);
   font-size: 0.8rem;

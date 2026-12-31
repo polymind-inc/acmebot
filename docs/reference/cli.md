@@ -140,6 +140,8 @@ On a deployment with no ACME account, the first successful call registers one an
 
 The account URL is not included in table or JSON output.
 
+`account show` reports the account signing algorithm and warns for ES256. Older servers that omit `signingAlgorithm` show **Unknown**. Coordinate a move to ES384 with your CA and retain the saved account key.
+
 ### `certificate list`
 
 Lists Key Vault certificates visible to Acmebot.
@@ -176,6 +178,8 @@ acmebot certificate issue --dns-name "*.example.com" --dns-provider "Azure DNS"
 | `--no-wait` | Return after the operation is accepted instead of polling until completion. |
 
 If your issuance scripts depend on P-256, pass `--key-curve P-256` explicitly. Renewals use the existing certificate's key policy.
+
+Acmebot warns about P-256 and P-256K in `certificate list`, `certificate issue`, and `certificate update-policy`. If the list reports a pending migration, verify the key after renewal. Otherwise, use `certificate update-policy` to select P-384 for an editable EC policy. Account and certificate warnings go to standard error, including with `--json`. They leave standard output and exit codes unchanged.
 
 By default, `certificate issue` waits for the Durable Functions operation to complete and prints the operation instance ID. Use `--no-wait` for asynchronous scripts.
 

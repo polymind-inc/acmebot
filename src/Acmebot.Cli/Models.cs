@@ -7,6 +7,9 @@ internal sealed class AccountItem
     [JsonPropertyName("directoryUrl")]
     public required Uri DirectoryUrl { get; set; }
 
+    [JsonPropertyName("signingAlgorithm")]
+    public string? SigningAlgorithm { get; set; }
+
     [JsonPropertyName("caaIdentities")]
     public required IReadOnlyList<string> CaaIdentities { get; set; }
 

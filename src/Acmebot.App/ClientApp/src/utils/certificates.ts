@@ -65,6 +65,41 @@ export function formatKeyNote(certificate: CertificateItem): string {
   return certificate.keyType.endsWith('-HSM') ? 'HSM policy' : '';
 }
 
+export function isDeprecatedCurve(curve?: string | null): boolean {
+  return curve === 'P-256' || curve === 'P-256K';
+}
+
+export function getCurveLabel(certificate: CertificateItem): string {
+  if (certificate.activeKey?.keyType === 'EC' && isDeprecatedCurve(certificate.activeKey.keyCurveName)) {
+    return 'Deprecated curve';
+  }
+  return (certificate.keyType === 'EC' || certificate.keyType === 'EC-HSM') && isDeprecatedCurve(certificate.keyCurveName)
+    ? 'Deprecated renewal curve'
+    : '';
+}
+
+export function getCurveWarning(certificate: CertificateItem): string {
+  const label = getCurveLabel(certificate);
+  if (!label) {
+    return '';
+  }
+
+  const reason = isDeprecatedCurve(certificate.activeKey?.keyCurveName)
+    ? `${certificate.activeKey?.keyCurveName} is deprecated.`
+    : `The renewal policy specifies ${certificate.keyCurveName}, a deprecated curve.`;
+  if (!certificate.isIssuedByAcmebot || !certificate.isSameEndpoint) {
+    return `${reason} Ask the issuer about switching to P-384.`;
+  }
+  if (certificate.reuseKey) {
+    return `${reason} Renewal reuses the current key. To switch, reissue with a new P-384 key.`;
+  }
+  const ecPolicy = certificate.keyType === 'EC' || certificate.keyType === 'EC-HSM';
+  if ((ecPolicy && ['P-384', 'P-521'].includes(certificate.keyCurveName ?? '')) || certificate.keyType === 'RSA' || certificate.keyType === 'RSA-HSM') {
+    return `Renewal will replace the ${certificate.activeKey?.keyCurveName} key. No further policy changes are needed.`;
+  }
+  return `${reason} Select P-384 for the next renewal.`;
+}
+
 export function matchesKeyPolicy(policy: KeyPolicy, option: KeyPolicy): boolean {
   return policy.keyType === option.keyType && keyParameter(policy) === keyParameter(option);
 }

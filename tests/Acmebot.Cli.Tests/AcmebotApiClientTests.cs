@@ -289,6 +289,51 @@ public sealed class AcmebotApiClientTests
     }
 
     [Theory]
+    [InlineData("P-256", "P-384", "No further policy changes")]
+    [InlineData("P-256K", "P-256K", "--key-type EC-HSM --key-curve P-384")]
+    [InlineData("P-384", "P-256", "renewal policy specifies P-256")]
+    [InlineData("P-384", "P-384", "")]
+    public async Task List_SeparatesCurveAdviceFromJson(string active, string policy, string expected)
+    {
+        using var handler = new RecordingHandler();
+        handler.Enqueue(_ => CreateJsonResponse(HttpStatusCode.OK, new[]
+        {
+            new
+            {
+                id = "https://vault.example/certificates/example",
+                name = "example",
+                dnsNames = new[] { "example.com" },
+                dnsProviderName = "Azure DNS",
+                activeKey = new { keyType = "EC", keySize = active == "P-384" ? 384 : 256, keyCurveName = active },
+                keyType = "EC-HSM",
+                keyCurveName = policy,
+                isIssuedByAcmebot = true,
+                isSameEndpoint = true
+            }
+        }));
+        using var client = CreateClient(new HttpClient(handler));
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var command = CommandLine.Parse(["--endpoint", "https://acmebot.example", "certificate", "list", "--json"]);
+
+        var result = await CliApplication.RunCommandAsync(command, CliOptions.Create(command), client, output, error, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCodes.Success, result);
+        using var response = JsonDocument.Parse(output.ToString());
+        Assert.Equal(active, response.RootElement[0].GetProperty("activeKey").GetProperty("keyCurveName").GetString());
+        if (expected.Length == 0)
+        {
+            Assert.Empty(error.ToString());
+        }
+        else
+        {
+            Assert.Contains("example", error.ToString());
+            Assert.Contains(expected, error.ToString());
+        }
+    }
+
+    [Theory]
+    [InlineData("EC", "--key-curve", "p-256k", "EC", "P-256K")]
     [InlineData("ec", "--key-curve", "p-384", "EC", "P-384")]
     [InlineData("EC-HSM", "--key-curve", "P-521", "EC-HSM", "P-521")]
     [InlineData("rsa", "--key-size", "3072", "RSA", "3072")]
@@ -301,7 +346,10 @@ public sealed class AcmebotApiClientTests
         using var output = new StringWriter();
         var command = CommandLine.Parse(["--endpoint", "https://acmebot.example", "certificate", "update-policy", "example-com", "--key-type", type, option, value, "--json"]);
 
-        var result = await CliApplication.RunCommandAsync(command, CliOptions.Create(command), client, output, TextWriter.Null, TestContext.Current.CancellationToken);
+        using var error = new StringWriter();
+        var result = await CliApplication.RunCommandAsync(command, CliOptions.Create(command), client, output, error, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedValue == "P-256K", error.ToString().Contains("--key-curve P-384", StringComparison.Ordinal));
 
         Assert.Equal(ExitCodes.Success, result);
         var request = Assert.Single(handler.Requests);

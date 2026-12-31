@@ -29,6 +29,7 @@ export interface ConfigurationInfo {
 
 export interface AccountInfo {
   directoryUrl: string;
+  signingAlgorithm?: string | null;
   caaIdentities: string[];
   dnsPersist01?: {
     preProvisioningMetadataAvailable: boolean;

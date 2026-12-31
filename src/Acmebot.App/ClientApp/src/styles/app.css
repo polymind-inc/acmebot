@@ -685,6 +685,14 @@ button:disabled {
   margin-top: 3px;
 }
 
+.curve-warning {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-warning);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
 .certificate-name {
   font-weight: 700;
   word-break: break-word;
