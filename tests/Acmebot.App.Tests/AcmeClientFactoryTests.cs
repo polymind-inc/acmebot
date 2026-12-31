@@ -66,6 +66,34 @@ public sealed class AcmeClientFactoryTests
         Assert.Equal(first.Signer.GetThumbprint(), second.Signer.GetThumbprint());
     }
 
+    [Fact]
+    public async Task CreateClientAsync_WithExistingAccountAndLegacyEcJson_ReusesAccountAndKey()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var parameters = key.ExportParameters(includePrivateParameters: true);
+        var export = JsonSerializer.Serialize(new
+        {
+            HashSize = 256,
+            D = parameters.D,
+            X = parameters.Q.X,
+            Y = parameters.Q.Y
+        });
+
+        var signature = await SignWithExistingAccountAsync("ES256", export);
+
+        Assert.True(key.VerifyData("account test"u8, signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+    }
+
+    [Fact]
+    public async Task CreateClientAsync_WithExistingAccountAndLegacyRsaXml_ReusesAccountAndKey()
+    {
+        using var key = RSA.Create(2048);
+
+        var signature = await SignWithExistingAccountAsync("RS256", key.ToXmlString(includePrivateParameters: true));
+
+        Assert.True(key.VerifyData("account test"u8, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+    }
+
     [Theory]
     [InlineData("ES256")]
     [InlineData("RS256")]
@@ -279,6 +307,36 @@ public sealed class AcmeClientFactoryTests
                 // The expired initializer is expected to abort when the winning key already exists.
             }
         }
+    }
+
+    private static async Task<byte[]> SignWithExistingAccountAsync(string keyType, string keyExport)
+    {
+        const string accountJson = """
+            {"Kid":"https://acme.example/accounts/42","Payload":{"status":"valid","contact":["mailto:original@example.com"]}}
+            """;
+        var keyJson = JsonSerializer.Serialize(new { KeyType = keyType, KeyExport = keyExport });
+        using var state = new TestStateDirectory();
+        Directory.CreateDirectory(state.Path);
+        var accountPath = Path.Combine(state.Path, "account.json");
+        var keyPath = Path.Combine(state.Path, "account_key.json");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(accountPath, accountJson, cancellationToken);
+        await File.WriteAllTextAsync(keyPath, keyJson, cancellationToken);
+        var store = new LockRejectingStore(new FileSystemAcmeStateStore(state.Path));
+        using var handler = new AccountHandler();
+        using var httpClient = new HttpClient(handler);
+        using var factory = CreateFactory(store, httpClient);
+
+        var context = await factory.CreateClientAsync(cancellationToken);
+
+        Assert.Equal(0, handler.RegistrationCount);
+        Assert.Equal(new Uri("https://acme.example/accounts/42"), context.Account.AccountUrl);
+        Assert.Equal("mailto:original@example.com", Assert.Single(context.Account.Account.Contact!));
+        Assert.Same(context.Signer, context.Account.Signer);
+        Assert.Equal(keyType, context.Signer.Algorithm);
+        Assert.Equal(accountJson, await File.ReadAllTextAsync(accountPath, cancellationToken));
+        Assert.True(keyJson == await File.ReadAllTextAsync(keyPath, cancellationToken));
+        return context.Signer.SignData("account test"u8);
     }
 
     private static AcmeClientFactory CreateFactory(IAcmeStateStore store, HttpClient httpClient, Func<AcmeClient>? createClient = null)
