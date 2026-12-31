@@ -20,7 +20,9 @@ Acmebot works with ACME v2 certificate authorities (CAs). Configure the ACME dir
 
 You can also enter a custom ACME directory endpoint in the deployment form. Before registering a new account, verify that the CA accepts ECDSA P-384 (ES384) account signatures. This requirement applies even when you request RSA certificates. Existing accounts keep their current keys.
 
-If registration fails with `badSignatureAlgorithm` because the CA rejects ES384, set `Acmebot__Endpoint` to a directory that supports ES384. Acmebot saves the account key before registration and reuses it on retries. Do not delete the saved key to work around this error. Acmebot would generate another P-384 key.
+If the CA rejects ES384 during registration, it may return `badSignatureAlgorithm` or `malformed` with a message that the JWS algorithm is unsupported. Set `Acmebot__Endpoint` to a directory that supports ES384. Acmebot reuses the saved account key on retries. Deleting it would only generate another P-384 key.
+
+If you switch to a different endpoint host, Acmebot skips certificates from the previous host during scheduled renewal. After switching, manually renew each affected Acmebot-managed certificate to move it to the new endpoint and resume scheduled renewal.
 
 ## CSR Compatibility Limitations
 
