@@ -3,7 +3,7 @@ import { nextTick, ref, shallowRef } from 'vue';
 import { KeyRound, Pencil } from 'lucide-vue-next';
 
 import type { CertificateItem, CertificateKeyPolicy, KeyCurveName } from '@/api/types';
-import { canEditKeyPolicy, formatKeyPolicy } from '@/utils/certificates';
+import { canEditKeyPolicy, formatKeyPolicy, matchesKeyPolicy } from '@/utils/certificates';
 
 const props = defineProps<{ certificate: CertificateItem; busy: boolean }>();
 const emit = defineEmits<{ save: [policy: CertificateKeyPolicy] }>();
@@ -14,8 +14,7 @@ const options = [
   ...[2048, 3072, 4096].map<CertificateKeyPolicy>((keySize) => ({ keyType: hsm ? 'RSA-HSM' : 'RSA', keySize })),
   ...curves.map<CertificateKeyPolicy>((keyCurveName) => ({ keyType: hsm ? 'EC-HSM' : 'EC', keyCurveName })),
 ];
-const current = options.find((option) => option.keyType === props.certificate.keyType &&
-  (option.keySize ?? option.keyCurveName) === (props.certificate.keySize ?? props.certificate.keyCurveName));
+const current = options.find((option) => matchesKeyPolicy(props.certificate, option));
 const selected = shallowRef(current);
 const editing = ref(false);
 const editButton = ref<HTMLButtonElement>();

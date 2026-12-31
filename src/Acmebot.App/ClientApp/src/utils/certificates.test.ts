@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { CertificateItem } from '@/api/types';
-import { canEditKeyPolicy, formatKeyPolicy, getCertificateStatus, getPrimaryZone } from './certificates';
+import { canEditKeyPolicy, formatKeyPolicy, getCertificateStatus, getPrimaryZone, matchesKeyPolicy } from './certificates';
 
 const certificate: CertificateItem = {
   id: '1',
@@ -21,6 +21,21 @@ it('formats key policies with units for RSA and curve names for EC', () => {
   expect(formatKeyPolicy({ keyType: 'EC', keyCurveName: 'P-384' })).toBe('EC P-384');
   expect(formatKeyPolicy({ keyType: 'EC-HSM', keyCurveName: 'P-256' })).toBe('EC-HSM P-256');
   expect(formatKeyPolicy({ keyType: null })).toBe('-');
+});
+
+it('selects the current option by curve for EC and size for RSA', () => {
+  const policy = { keyType: 'EC', keySize: 256, keyCurveName: 'P-256K' };
+  expect(matchesKeyPolicy(policy, { keyType: 'EC', keyCurveName: 'P-256K' })).toBe(true);
+  expect(matchesKeyPolicy(policy, { keyType: 'EC', keyCurveName: 'P-256' })).toBe(false);
+  expect(matchesKeyPolicy(policy, { keyType: 'EC-HSM', keyCurveName: 'P-256K' })).toBe(false);
+  expect(matchesKeyPolicy({ ...policy, keyType: 'RSA-HSM', keySize: 3072 }, { keyType: 'RSA-HSM', keySize: 3072 })).toBe(true);
+});
+
+it('distinguishes EC curves even when Key Vault also reports a size', () => {
+  const policy = { keyType: 'EC', keySize: 256, keyCurveName: 'P-256K' };
+  expect(formatKeyPolicy(policy)).toBe('EC P-256K');
+  expect(formatKeyPolicy({ ...policy, keyType: 'EC-HSM', keyCurveName: 'P-256' })).toBe('EC-HSM P-256');
+  expect(formatKeyPolicy({ ...policy, keyType: 'RSA', keySize: 3072 })).toBe('RSA 3072 bit');
 });
 
 it('allows key policy edits only for this endpoint when key reuse is not enabled', () => {
