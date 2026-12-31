@@ -9,25 +9,38 @@ using Acmebot.App.Services;
 using DnsClient;
 
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
 
 namespace Acmebot.App.Functions.Orchestration;
 
-public class DnsChallengeActivities(
-    LookupClient lookupClient,
+public partial class DnsChallengeActivities(
+    ILookupClient lookupClient,
     AcmeClientFactory acmeClientFactory,
-    DnsZoneQueryService dnsZoneQueryService)
+    DnsZoneQueryService dnsZoneQueryService,
+    ILogger<DnsChallengeActivities> logger)
 {
     [Function(nameof(Dns01Precondition))]
-    public async Task<string> Dns01Precondition([ActivityTrigger] CertificatePolicyItem certificatePolicyItem)
+    public async Task<IReadOnlyList<DnsZone>> Dns01Precondition([ActivityTrigger] CertificatePolicyItem certificatePolicyItem)
     {
+        if (string.IsNullOrWhiteSpace(certificatePolicyItem.DnsProviderName))
+        {
+            throw new PreconditionException($"The certificate '{certificatePolicyItem.CertificateName}' has no DNS provider recorded. Set the DNS provider in the certificate's Acmebot metadata or, for a legacy certificate, add the DnsProvider tag in Key Vault, then retry renewal. Use the exact provider name shown in the dashboard.");
+        }
+
         var zones = await dnsZoneQueryService.ListZonesAsync(certificatePolicyItem.DnsProviderName);
 
-        var foundZones = new HashSet<DnsZone>();
+        var recordZones = new List<DnsZone>();
         var notFoundZoneDnsNames = new List<string>();
 
         foreach (var dnsName in certificatePolicyItem.AliasedDnsNames)
         {
-            var zone = zones.FindDnsZone(dnsName);
+            var identifier = dnsName.StartsWith("*.", StringComparison.Ordinal) ? dnsName[2..] : dnsName;
+            var challengeRecordName = $"_acme-challenge.{identifier}";
+
+            // Always select the zone for the actual challenge record, not the
+            // certificate identifier. This works for ordinary zones, CNAME
+            // aliases, and separately NS-delegated _acme-challenge zones.
+            var zone = zones.FindDnsZone(challengeRecordName);
 
             if (zone is null)
             {
@@ -35,7 +48,7 @@ public class DnsChallengeActivities(
                 continue;
             }
 
-            foundZones.Add(zone);
+            recordZones.Add(zone);
         }
 
         if (notFoundZoneDnsNames.Count > 0)
@@ -43,7 +56,7 @@ public class DnsChallengeActivities(
             throw new PreconditionException($"No DNS zone was found for the following domain name(s): {string.Join(", ", notFoundZoneDnsNames)}.");
         }
 
-        foreach (var zone in foundZones.Where(x => x.NameServers is { Count: > 0 }))
+        foreach (var zone in recordZones.DistinctBy(x => x.Id).Where(x => x.NameServers is { Count: > 0 }))
         {
             var queryResult = await lookupClient.QueryAsync(zone.Name, QueryType.NS);
 
@@ -62,13 +75,18 @@ public class DnsChallengeActivities(
             }
         }
 
-        return certificatePolicyItem.DnsProviderName;
+        return recordZones.DistinctBy(zone => zone.Id).ToArray();
     }
 
     [Function(nameof(Dns01Authorization))]
-    public async Task<(IReadOnlyList<AcmeChallengeResult>, int)> Dns01Authorization([ActivityTrigger] (string, string?, IReadOnlyList<Uri>) input, CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<AcmeChallengeResult>, int)> Dns01Authorization([ActivityTrigger] (string, string?, IReadOnlyList<Uri>, IReadOnlyList<DnsZone>) input, CancellationToken cancellationToken)
     {
-        var (dnsProviderName, dnsAlias, authorizationUrls) = input;
+        var (dnsProviderName, dnsAlias, authorizationUrls, zones) = input;
+
+        if (authorizationUrls.Count == 0)
+        {
+            return ([], 0);
+        }
 
         var acmeContext = await acmeClientFactory.CreateClientAsync();
         var acmeClient = acmeContext.Client;
@@ -101,46 +119,94 @@ public class DnsChallengeActivities(
             });
         }
 
-        var zones = await dnsZoneQueryService.ListZonesAsync(dnsProviderName, cancellationToken);
-
-        var propagationSeconds = 0;
-
-        foreach (var lookup in challengeResults.ToLookup(x => x.DnsRecordName))
+        if (challengeResults.Count == 0)
         {
-            var dnsRecordName = lookup.Key;
-
-            var zone = zones.FindDnsZone(dnsRecordName);
-
-            if (zone is null)
-            {
-                throw new PreconditionException($"No DNS zone was found for record '{dnsRecordName}'.");
-            }
-
-            var acmeDnsRecordName = GetRelativeRecordName(dnsRecordName, zone);
-
-            await zone.DnsProvider.DeleteTxtRecordAsync(zone, acmeDnsRecordName, cancellationToken);
-            await zone.DnsProvider.CreateTxtRecordAsync(zone, acmeDnsRecordName, lookup.Select(x => x.DnsRecordValue).ToArray(), cancellationToken);
-
-            propagationSeconds = Math.Max(propagationSeconds, (int)zone.DnsProvider.PropagationDelay.TotalSeconds);
+            return ([], 0);
         }
 
-        return (challengeResults, propagationSeconds);
+        var provider = dnsZoneQueryService.GetProvider(dnsProviderName);
+        var attemptedRecords = new List<(DnsZone Zone, string RecordName, string[] Values, bool ProtectedApex)>();
+
+        try
+        {
+            foreach (var lookup in challengeResults.ToLookup(x => x.DnsRecordName, StringComparer.OrdinalIgnoreCase))
+            {
+                var dnsRecordName = lookup.Key;
+
+                var zone = zones.FindDnsZone(dnsRecordName);
+
+                if (zone is null)
+                {
+                    throw new PreconditionException($"No DNS zone was found for record '{dnsRecordName}'.");
+                }
+
+                var acmeDnsRecordName = GetRelativeRecordName(dnsRecordName, zone);
+
+                var values = lookup.Select(x => x.DnsRecordValue).ToArray();
+
+                if (string.IsNullOrEmpty(acmeDnsRecordName) && provider is IProtectedApexTxtProvider protectedProvider)
+                {
+                    // Use the provider's management API to merge and protect apex TXT
+                    // records. Record the attempt even if Azure's response is lost.
+                    attemptedRecords.Add((zone, acmeDnsRecordName, values, true));
+                    await protectedProvider.AddApexTxtValuesAsync(zone, values, cancellationToken);
+                }
+                else
+                {
+                    // Preserve the existing IDnsProvider behavior for non-apex
+                    // challenges and for providers without protected apex support.
+                    await provider.DeleteTxtRecordAsync(zone, acmeDnsRecordName, cancellationToken);
+                    attemptedRecords.Add((zone, acmeDnsRecordName, values, false));
+                    await provider.CreateTxtRecordAsync(zone, acmeDnsRecordName, values, cancellationToken);
+                }
+            }
+
+            return (challengeResults, (int)provider.PropagationDelay.TotalSeconds);
+        }
+        catch
+        {
+            // Cleanup must remain possible after cancellation, but must not wait indefinitely.
+            using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+
+            foreach (var (zone, recordName, values, protectedApex) in attemptedRecords)
+            {
+                try
+                {
+                    if (protectedApex)
+                    {
+                        await ((IProtectedApexTxtProvider)provider).RemoveApexTxtValuesAsync(zone, values, cleanupTimeout.Token);
+                    }
+                    else
+                    {
+                        await provider.DeleteTxtRecordAsync(zone, recordName, cleanupTimeout.Token);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Continue cleaning up the other records and preserve the original failure.
+                    LogDnsRecordCleanupFailed(logger, ex, dnsProviderName, zone.Name, recordName);
+                }
+            }
+
+            throw;
+        }
     }
 
     [Function(nameof(CheckDnsChallenge))]
     public async Task CheckDnsChallenge([ActivityTrigger] IReadOnlyList<AcmeChallengeResult> challengeResults)
     {
-        foreach (var challengeResult in challengeResults)
+        foreach (var lookup in challengeResults.ToLookup(x => x.DnsRecordName, StringComparer.OrdinalIgnoreCase))
         {
+            var dnsRecordName = lookup.Key;
             IDnsQueryResponse queryResult;
 
             try
             {
-                queryResult = await lookupClient.QueryAsync(challengeResult.DnsRecordName, QueryType.TXT);
+                queryResult = await lookupClient.QueryAsync(dnsRecordName, QueryType.TXT);
             }
             catch (DnsResponseException ex)
             {
-                throw new RetriableActivityException($"DNS query for '{challengeResult.DnsRecordName}' returned an error response: {ex.DnsError}.", ex);
+                throw new RetriableActivityException($"DNS query for '{dnsRecordName}' returned an error response: {ex.DnsError}.", ex);
             }
 
             var txtRecords = queryResult.Answers
@@ -149,24 +215,33 @@ public class DnsChallengeActivities(
 
             if (txtRecords.Length == 0)
             {
-                throw new RetriableActivityException($"DNS query for '{challengeResult.DnsRecordName}' did not return any TXT records yet.");
+                throw new RetriableActivityException($"DNS query for '{dnsRecordName}' did not return any TXT records yet.");
             }
 
-            if (!txtRecords.Any(x => x.Text.Contains(challengeResult.DnsRecordValue)))
+            foreach (var challengeResult in lookup)
             {
-                throw new RetriableActivityException($"DNS TXT record '{challengeResult.DnsRecordName}' does not contain the expected value. Expected: '{challengeResult.DnsRecordValue}'. Actual: '{string.Join(", ", txtRecords.SelectMany(x => x.Text))}'.");
+                if (!txtRecords.Any(x => x.Text.Contains(challengeResult.DnsRecordValue)))
+                {
+                    throw new RetriableActivityException($"DNS TXT record '{dnsRecordName}' does not contain the expected value. Expected: '{challengeResult.DnsRecordValue}'. Actual: '{string.Join(", ", txtRecords.SelectMany(x => x.Text))}'.");
+                }
             }
         }
     }
 
     [Function(nameof(CleanupDnsChallenge))]
-    public async Task CleanupDnsChallenge([ActivityTrigger] (string, IReadOnlyList<AcmeChallengeResult>) input, CancellationToken cancellationToken)
+    public async Task CleanupDnsChallenge([ActivityTrigger] (string, IReadOnlyList<AcmeChallengeResult>, IReadOnlyList<DnsZone>) input, CancellationToken cancellationToken)
     {
-        var (dnsProviderName, challengeResults) = input;
+        var (dnsProviderName, challengeResults, zones) = input;
 
-        var zones = await dnsZoneQueryService.ListZonesAsync(dnsProviderName, cancellationToken);
+        if (challengeResults.Count == 0)
+        {
+            return;
+        }
 
-        foreach (var lookup in challengeResults.ToLookup(x => x.DnsRecordName))
+        var provider = dnsZoneQueryService.GetProvider(dnsProviderName);
+        var failures = new List<Exception>();
+
+        foreach (var lookup in challengeResults.ToLookup(x => x.DnsRecordName, StringComparer.OrdinalIgnoreCase))
         {
             var dnsRecordName = lookup.Key;
 
@@ -179,7 +254,27 @@ public class DnsChallengeActivities(
 
             var acmeDnsRecordName = GetRelativeRecordName(dnsRecordName, zone);
 
-            await zone.DnsProvider.DeleteTxtRecordAsync(zone, acmeDnsRecordName, cancellationToken);
+            try
+            {
+                if (string.IsNullOrEmpty(acmeDnsRecordName) && provider is IProtectedApexTxtProvider protectedProvider)
+                {
+                    await protectedProvider.RemoveApexTxtValuesAsync(zone, lookup.Select(x => x.DnsRecordValue).ToArray(), cancellationToken);
+                }
+                else
+                {
+                    await provider.DeleteTxtRecordAsync(zone, acmeDnsRecordName, cancellationToken);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                LogDnsRecordCleanupFailed(logger, ex, dnsProviderName, zone.Name, dnsRecordName);
+                failures.Add(new InvalidOperationException($"Could not remove DNS TXT record '{dnsRecordName}'.", ex));
+            }
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new AggregateException("DNS challenge cleanup failed.", failures);
         }
     }
 
@@ -196,4 +291,7 @@ public class DnsChallengeActivities(
             ? dnsRecordName[..^zoneSuffix.Length]
             : dnsRecordName;
     }
+
+    [LoggerMessage(LogLevel.Error, "DNS challenge record cleanup failed. DnsProviderName: {DnsProviderName}. ZoneName: {ZoneName}. RecordName: {RecordName}")]
+    private static partial void LogDnsRecordCleanupFailed(ILogger logger, Exception exception, string dnsProviderName, string zoneName, string recordName);
 }

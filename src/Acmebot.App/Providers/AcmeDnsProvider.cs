@@ -42,7 +42,7 @@ public class AcmeDnsProvider : IDnsProvider
     public Task<IReadOnlyList<DnsZone>> ListZonesAsync(CancellationToken cancellationToken = default)
     {
         IReadOnlyList<DnsZone> zones = _zoneOptions.Values
-                                                    .Select(x => new DnsZone(this)
+                                                    .Select(x => new DnsZone
                                                     {
                                                         Id = x.Subdomain,
                                                         Name = x.Name

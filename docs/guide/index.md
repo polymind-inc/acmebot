@@ -36,7 +36,7 @@ Key Vault is the certificate store. Acmebot starts a Key Vault certificate opera
 
 ### DNS Providers
 
-Acmebot uses DNS-01 validation only. This supports wildcard certificates and works even when the protected application is not publicly reachable. Configure at least one DNS provider before starting the Function App.
+Acmebot uses DNS-01 validation only. This supports wildcard certificates and works even when the protected application is not publicly reachable. Configure at least one DNS provider unless your CA validates domains outside ACME and you use [prevalidated authorization](../reference/api#using-prevalidated-authorization).
 
 ### Certificate Authorities
 
@@ -54,6 +54,7 @@ The dashboard is a same-origin web app served by the Function App. It calls the 
 
 | Goal | Start here |
 | --- | --- |
+| Check what Key Vault renews and choose a method | [Key Vault Certificate Auto-Renewal](./key-vault-auto-renewal) |
 | Deploy a new environment | [Getting Started](./getting-started) |
 | Understand portal template inputs | [Deployment](./deployment) |
 | Migrate an existing v4 deployment | [Migrating from v4 to v5](./migration-v5) |
@@ -61,6 +62,7 @@ The dashboard is a same-origin web app served by the Function App. It calls the 
 | Configure Azure DNS, Cloudflare, Route 53, or another DNS provider | [DNS Providers](./dns-providers) |
 | Use EAB or a CA other than Let's Encrypt | [Certificate Authorities](./certificate-authorities) |
 | Monitor certificate-level renewals and troubleshoot failures | [Operations](./operations) |
+| Prepare for 100-day and 47-day certificates | [Shorter Certificate Lifetimes](./certificate-lifetimes) |
 | Connect renewed certificates to Azure services | [Azure Service Integration](./service-integration) |
 | Diagnose failed issuance, renewal, or service sync | [Troubleshooting](./troubleshooting) |
 | Answer common deployment and operations questions | [FAQ](./faq) |

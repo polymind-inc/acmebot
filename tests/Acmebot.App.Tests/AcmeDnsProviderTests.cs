@@ -18,7 +18,7 @@ public sealed class AcmeDnsProviderTests
         using var handler = new RecordingHandler();
         var provider = new AcmeDnsProvider(CreateOptions(configuredName), handler);
         var listedZone = Assert.Single(await provider.ListZonesAsync(TestContext.Current.CancellationToken));
-        var zone = new DnsZone(provider) { Id = listedZone.Id, Name = lookupName };
+        var zone = new DnsZone { Id = listedZone.Id, Name = lookupName };
 
         await provider.CreateTxtRecordAsync(zone, "_acme-challenge", ["token"], TestContext.Current.CancellationToken);
 

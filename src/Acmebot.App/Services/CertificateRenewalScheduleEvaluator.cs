@@ -6,9 +6,7 @@ namespace Acmebot.App.Services;
 
 internal static class CertificateRenewalScheduleEvaluator
 {
-    // RFC 9773 Section 4.3.2 requires reasonable limits on the renewalInfo checking interval.
-    // The bounds follow the example given in the RFC: under one minute is treated as one
-    // minute, over one day is treated as one day.
+    // Use the example bounds in RFC 9773 Section 4.3.2.
     private static readonly TimeSpan s_minCheckInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan s_maxCheckInterval = TimeSpan.FromDays(1);
 
@@ -50,10 +48,7 @@ internal static class CertificateRenewalScheduleEvaluator
             throw new ArgumentException("The suggested renewal window end must be after its start.", nameof(suggestedWindowEnd));
         }
 
-        // RFC 9773 Section 4.2 requires selecting a uniform random time within the suggested
-        // window and renewing at exactly that moment. Deriving the offset from a hash of the
-        // certificate identifier and the window keeps the selection stable across evaluations
-        // without persisting state, while still spreading renewals across clients.
+        // Spread renewals across the window (RFC 9773 Section 4.2) without persisting the selected time.
         var seed = SHA256.HashData(Encoding.UTF8.GetBytes($"{certificateIdentifier}|{suggestedWindowStart.UtcTicks}|{suggestedWindowEnd.UtcTicks}"));
         var windowTicks = (suggestedWindowEnd - suggestedWindowStart).Ticks;
         var offsetTicks = (long)(BinaryPrimitives.ReadUInt64LittleEndian(seed) % (ulong)windowTicks);

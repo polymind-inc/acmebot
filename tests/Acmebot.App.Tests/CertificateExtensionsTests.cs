@@ -13,6 +13,108 @@ public sealed class CertificateExtensionsTests
 {
     private static readonly Uri s_endpoint = new("https://acme-v02.api.letsencrypt.org/directory");
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PrevalidatedAuthorization_RoundTripsThroughMetadataAndCertificateIdUpdate(bool usePrevalidatedAuthorization)
+    {
+        var policy = CreatePolicy(profile: null);
+        policy.UsePrevalidatedAuthorization = usePrevalidatedAuthorization;
+        policy.DnsProviderName = "";
+        var tags = policy.ToCertificateTags(s_endpoint);
+
+        tags.SetIssuanceMetadata("certificate-id");
+
+        using var metadata = JsonDocument.Parse(tags["Acmebot"]);
+        Assert.Equal(usePrevalidatedAuthorization, metadata.RootElement.TryGetProperty("usePrevalidatedAuthorization", out _));
+        var certificate = CreateCertificate(tags);
+        var restoredPolicy = certificate.ToCertificatePolicyItem();
+        Assert.Equal(usePrevalidatedAuthorization, restoredPolicy.UsePrevalidatedAuthorization);
+        Assert.Equal("", restoredPolicy.DnsProviderName);
+        Assert.Equal("certificate-id", restoredPolicy.CertificateId);
+        Assert.Equal(usePrevalidatedAuthorization, certificate.ToCertificateItem().UsePrevalidatedAuthorization);
+    }
+
+    [Theory]
+    [InlineData("""{"endpoint":"acme-v02.api.letsencrypt.org","dnsProvider":"Azure DNS"}""")]
+    [InlineData(null)]
+    public void ToCertificatePolicyItem_WithoutPrevalidatedMetadata_UsesDnsValidation(string? metadata)
+    {
+        var tags = metadata is null
+            ? new Dictionary<string, string> { ["Issuer"] = "Acmebot", ["DnsProvider"] = "Azure DNS" }
+            : new Dictionary<string, string> { ["Acmebot"] = metadata };
+
+        var policy = CreateCertificate(tags).ToCertificatePolicyItem();
+
+        Assert.False(policy.UsePrevalidatedAuthorization);
+        Assert.Equal("Azure DNS", policy.DnsProviderName);
+    }
+
+    [Fact]
+    public void ToCertificatePolicyItem_WithRepairedLegacyProvider_PreservesSettingsInNewMetadata()
+    {
+        var tags = new Dictionary<string, string>
+        {
+            ["Issuer"] = "Acmebot",
+            ["Endpoint"] = "https://acme-v02.api.letsencrypt.org/",
+            ["DnsAlias"] = "validation.example.net",
+            ["environment"] = "production"
+        };
+        Assert.Empty(CreateCertificate(tags).ToCertificatePolicyItem().DnsProviderName);
+
+        tags["DnsProvider"] = "Azure DNS";
+        var policy = CreateCertificate(tags).ToCertificatePolicyItem();
+        var renewedTags = policy.ToCertificateTags(s_endpoint);
+        var renewedPolicy = CreateCertificate(renewedTags).ToCertificatePolicyItem();
+
+        Assert.Equal("Azure DNS", renewedPolicy.DnsProviderName);
+        Assert.Equal("validation.example.net", renewedPolicy.DnsAlias);
+        Assert.Equal("production", renewedPolicy.Tags!["environment"]);
+        Assert.False(renewedPolicy.UsePrevalidatedAuthorization);
+        Assert.True(renewedTags.ContainsKey("Acmebot"));
+        Assert.False(renewedTags.ContainsKey("DnsProvider"));
+    }
+
+    [Fact]
+    public void SetIssuanceMetadata_WithLegacyMergeInput_PreservesPersistedDnsSettings()
+    {
+        var tags = new Dictionary<string, string>
+        {
+            ["Issuer"] = "Acmebot",
+            ["Endpoint"] = s_endpoint.AbsoluteUri,
+            ["DnsProvider"] = "Azure DNS",
+            ["DnsAlias"] = "validation.example.net",
+            ["team"] = "operations"
+        };
+
+        tags.SetIssuanceMetadata("renewed-id", false);
+        var policy = CreateCertificate(tags).ToCertificatePolicyItem();
+
+        Assert.Equal("Azure DNS", policy.DnsProviderName);
+        Assert.Equal("validation.example.net", policy.DnsAlias);
+        Assert.Equal("operations", policy.Tags!["team"]);
+        Assert.Equal("renewed-id", policy.CertificateId);
+        Assert.False(policy.UsePrevalidatedAuthorization);
+    }
+
+    [Fact]
+    public void SetIssuanceMetadata_WithExplicitEmptyProvider_ClearsPreviousDnsSettings()
+    {
+        var tags = new Dictionary<string, string>
+        {
+            ["Acmebot"] = """{"dnsProvider":"Azure DNS","dnsAlias":"validation.example.net","profile":"tlsserver","certificateId":"old-id"}"""
+        };
+
+        tags.SetIssuanceMetadata("old-id", true, "", null);
+        var policy = CreateCertificate(tags).ToCertificatePolicyItem();
+
+        Assert.True(policy.UsePrevalidatedAuthorization);
+        Assert.Empty(policy.DnsProviderName);
+        Assert.Equal("", policy.DnsAlias);
+        Assert.Equal("tlsserver", policy.Profile);
+        Assert.Equal("old-id", policy.CertificateId);
+    }
+
     [Fact]
     public void IsIssuedByAcmebot_WithMetadataTag_ReturnsTrue()
     {
@@ -70,14 +172,14 @@ public sealed class CertificateExtensionsTests
     }
 
     [Fact]
-    public void SetCertificateId_WithExistingMetadata_PreservesEndpointAndDnsProvider()
+    public void SetIssuanceMetadata_WithExistingMetadata_PreservesEndpointAndDnsProvider()
     {
         var tags = new Dictionary<string, string>
         {
             ["Acmebot"] = """{"endpoint":"acme-v02.api.letsencrypt.org","dnsProvider":"Azure DNS"}"""
         };
 
-        tags.SetCertificateId("cert-id");
+        tags.SetIssuanceMetadata("cert-id");
 
         var properties = CreateCertificateProperties(tags.Select(x => (x.Key, x.Value)).ToArray());
 
@@ -137,11 +239,11 @@ public sealed class CertificateExtensionsTests
     }
 
     [Fact]
-    public void SetCertificateId_PreservesProfileMetadata()
+    public void SetIssuanceMetadata_PreservesProfileMetadata()
     {
         var tags = CreatePolicy(profile: "tlsserver").ToCertificateTags(s_endpoint);
 
-        tags.SetCertificateId("certificate-id");
+        tags.SetIssuanceMetadata("certificate-id");
 
         using var metadata = JsonDocument.Parse(tags["Acmebot"]);
         Assert.Equal("tlsserver", metadata.RootElement.GetProperty("profile").GetString());
@@ -172,7 +274,10 @@ public sealed class CertificateExtensionsTests
             KeySize = 2048
         };
 
-        var properties = new CertificateProperties("example-com");
+        var properties = CertificateModelFactory.CertificateProperties(
+            id: new Uri("https://vault.example/certificates/example-com/version"),
+            name: "example-com",
+            x509thumbprint: [1, 2, 3]);
 
         foreach (var tag in tags)
         {

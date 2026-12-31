@@ -1,5 +1,4 @@
 ﻿using System.Net;
-using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 
 using Acmebot.Acme;
@@ -24,6 +23,27 @@ public partial class AcmeOrderActivities(
     ILogger<AcmeOrderActivities> logger)
 {
     private readonly AcmebotOptions _options = options.Value;
+
+    [Function(nameof(CheckPrevalidatedAuthorizations))]
+    public async Task CheckPrevalidatedAuthorizations([ActivityTrigger] IReadOnlyList<Uri> authorizationUrls, CancellationToken cancellationToken)
+    {
+        var acmeContext = await acmeClientFactory.CreateClientAsync(cancellationToken);
+
+        await CheckPrevalidatedAuthorizationsAsync(acmeContext, authorizationUrls, cancellationToken);
+    }
+
+    internal static async Task CheckPrevalidatedAuthorizationsAsync(AcmeClientContext acmeContext, IReadOnlyList<Uri> authorizationUrls, CancellationToken cancellationToken)
+    {
+        foreach (var authorizationUrl in authorizationUrls)
+        {
+            var authorization = (await acmeContext.Client.GetAuthorizationAsync(acmeContext.Account, authorizationUrl, cancellationToken)).Resource;
+
+            if (authorization.Status != AcmeAuthorizationStatuses.Valid)
+            {
+                throw new PreconditionException($"The certificate authority has not prevalidated authorization for '{authorization.Identifier.Value}'. Current status: {authorization.Status}. Complete domain validation with the certificate authority before retrying with usePrevalidatedAuthorization=true.");
+            }
+        }
+    }
 
     [Function(nameof(Order))]
     public async Task<OrderDetails> Order([ActivityTrigger] (IReadOnlyList<string>, string?, string?) input)
@@ -99,6 +119,8 @@ public partial class AcmeOrderActivities(
     {
         var (certificatePolicyItem, orderDetails) = input;
 
+        await EnsureCertificateCanBeWrittenAsync(certificatePolicyItem);
+
         byte[] csr;
 
         try
@@ -152,9 +174,9 @@ public partial class AcmeOrderActivities(
     }
 
     [Function(nameof(MergeCertificate))]
-    public async Task<CertificateItem> MergeCertificate([ActivityTrigger] (string, OrderDetails) input)
+    public async Task<CertificateItem> MergeCertificate([ActivityTrigger] (string, OrderDetails, bool?, string?, string?, string?) input)
     {
-        var (certificateName, orderDetails) = input;
+        var (certificateName, orderDetails, usePrevalidatedAuthorization, dnsProviderName, dnsAlias, profile) = input;
 
         var acmeContext = await acmeClientFactory.CreateClientAsync();
 
@@ -164,7 +186,6 @@ public partial class AcmeOrderActivities(
             certificateName,
             // Key Vault exports the merged chain in reverse order, so submit it issuer-most-first to produce leaf-first PFX/PEM output.
             x509Certificates
-                .Cast<X509Certificate2>()
                 .Reverse()
                 .Select(static certificate => certificate.RawData)
                 .ToArray()
@@ -172,14 +193,40 @@ public partial class AcmeOrderActivities(
 
         var mergedCertificate = (await certificateClient.MergeCertificateAsync(mergeCertificateOptions)).Value;
 
-        // ARI による更新判定に使う ACME Certificate Identifier (AKI + Serial) をタグに保存する
-        var certificateIdentifier = AcmeClient.CreateCertificateIdentifier(x509Certificates[0]);
-
-        mergedCertificate.Properties.Tags.SetCertificateId(certificateIdentifier);
+        // A reused Key Vault operation may still carry settings from an earlier order.
+        mergedCertificate.Properties.Tags.SetIssuanceMetadata(
+            AcmeClient.CreateCertificateIdentifier(x509Certificates[0]), usePrevalidatedAuthorization, dnsProviderName, dnsAlias, profile);
 
         await certificateClient.UpdateCertificatePropertiesAsync(mergedCertificate.Properties);
 
         return mergedCertificate.ToCertificateItem();
+    }
+
+    // Ownership is checked when the operation is accepted, but the workflow can wait for minutes before it
+    // writes to Key Vault. Recheck right before writing so an unmanaged certificate imported in the meantime
+    // is only replaced when the caller explicitly opted in.
+    private async Task EnsureCertificateCanBeWrittenAsync(CertificatePolicyItem certificatePolicyItem)
+    {
+        if (certificatePolicyItem.ReplaceExisting)
+        {
+            return;
+        }
+
+        KeyVaultCertificateWithPolicy certificate;
+
+        try
+        {
+            certificate = await certificateClient.GetCertificateAsync(certificatePolicyItem.CertificateName);
+        }
+        catch (Azure.RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.NotFound)
+        {
+            return;
+        }
+
+        if (!certificate.Properties.IsIssuedByAcmebot())
+        {
+            throw new PreconditionException($"The certificate '{certificatePolicyItem.CertificateName}' is no longer managed by Acmebot and was not replaced. Issue it again with replaceExisting=true to replace it with an ACME certificate.");
+        }
     }
 
     [LoggerMessage(LogLevel.Error, "ACME domain validation failed. ProblemDetails: {ProblemDetailsJson}")]

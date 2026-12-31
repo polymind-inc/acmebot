@@ -50,7 +50,8 @@ public partial class CertificateRenewalSchedulerOrchestrator
 
             try
             {
-                certificatePolicyItem = await context.CallGetCertificatePolicyAsync(certificateName);
+                // Older persisted evaluations have no policy. Keep their activity sequence during replay.
+                certificatePolicyItem = evaluation.CertificatePolicy ?? await context.CallGetCertificatePolicyAsync(certificateName);
             }
             catch (TaskFailedException ex) when (ex.FailureDetails.IsCausedBy<PreconditionException>())
             {
@@ -62,8 +63,6 @@ public partial class CertificateRenewalSchedulerOrchestrator
             }
             catch (Exception ex)
             {
-                // Any other policy retrieval failure (e.g. transient Key Vault or network errors) should fall back
-                // to the same retry path as a failed renewal rather than failing the orchestration outright.
                 await ScheduleRenewalRetryAsync(context, certificateName, logger, ex);
                 return;
             }

@@ -1,0 +1,43 @@
+{
+  "predictedResources": [
+    {
+      "id": "[resourceId(subscription().subscriptionId, resourceGroup().name, 'Microsoft.Network/virtualNetworks', 'test-network')]",
+      "type": "Microsoft.Network/virtualNetworks",
+      "name": "test-network",
+      "apiVersion": "2025-05-01",
+      "location": "japaneast",
+      "tags": {},
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.1.0.0/16"
+          ]
+        }
+      }
+    },
+    {
+      "id": "[resourceId(subscription().subscriptionId, resourceGroup().name, 'Microsoft.Network/virtualNetworks/subnets', 'test-network', 'integration')]",
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "name": "test-network/integration",
+      "apiVersion": "2025-05-01",
+      "properties": {
+        "addressPrefix": "10.1.0.0/24",
+        "delegations": [
+          {
+            "name": "flexConsumption",
+            "properties": {
+              "serviceName": "Microsoft.App/environments"
+            }
+          }
+        ],
+        "serviceEndpoints": [
+          {
+            "service": "Microsoft.Storage"
+          }
+        ]
+      }
+    }
+  ],
+  "diagnostics": [],
+  "outputs": {}
+}

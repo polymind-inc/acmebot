@@ -6,9 +6,29 @@ description: "Manage Acmebot certificates and ARI-aware renewal status from the 
 
 The dashboard is the primary interface for Acmebot. The Function App serves the dashboard, and the dashboard calls the same-origin `/api/*` endpoints.
 
+<img class="screenshot" src="/images/dashboard.webp" width="2560" height="1600" alt="Acmebot dashboard listing certificates with their expiry and automatic renewal status">
+
 ## Access
 
 The dashboard requires authenticated requests, so configure App Service Authentication on the Function App before using it. Once authentication is enabled, open the Function App URL in a browser. If the dashboard returns `401 Unauthorized`, check the authentication configuration first.
+
+## Current Configuration
+
+Select **Configuration** in the header to view the ACME directory, contact email, preferred chain and profile, general settings, and settings for each configured DNS provider. Credentials appear only as **Configured** or **Not configured**; their values are never returned to the browser. URL user information, query strings, and fragments are omitted.
+
+The panel is read-only and available to authenticated users. Opening or refreshing it does not register an ACME account, contact DNS providers, or change settings. **Configured** indicates a nonblank credential value, not successful authentication. Unset managed identity client IDs use the default identity: providers inherit the app-wide identity, which uses the system-assigned identity when its client ID is also unset.
+
+Change settings through the Function App configuration. The panel shows the settings currently loaded by Acmebot; **Refresh** reloads this view and does not apply pending Azure configuration changes.
+
+## ACME Account Information
+
+Select **Account** in the header to view the directory URL and CAA identities with copy buttons. The panel also shows the CA's DNS-PERSIST-01 issuer domain names, account hash prefix, and whether valid pre-provisioning metadata is available. CAA identities are separate from persistent-validation issuer names. Missing or malformed pre-provisioning metadata shows **Not available**. If the server does not report this metadata, the status is **Unknown**.
+
+::: info
+The first successful load registers an ACME account if one does not exist yet. Configure the contact email and any required external account binding credentials before opening the panel. It does not create a certificate order or modify DNS records.
+:::
+
+These values describe the configured CA and its advertised metadata. Acmebot does not support issuance through DNS-PERSIST-01 yet. See [DNS-PERSIST-01](/guide/dns-persist-01).
 
 ## Certificate List
 
@@ -18,33 +38,48 @@ The dashboard lists certificates from the configured Key Vault and marks each on
 - Managed by Acmebot but issued for another ACME endpoint.
 - Not managed by Acmebot.
 
+The certificate list groups certificates by the matching configured DNS zone.
+If no zone matches, the dashboard uses the first DNS name's registrable domain
+from the Public Suffix List, including private suffixes. For example,
+`www.example.co.uk` appears under `example.co.uk`.
+
 Only enabled certificates with Acmebot metadata for the current endpoint are selected for scheduled renewal. Renewal status is tracked per managed certificate, including its current state, next check time, and last check time.
 
 ## DNS Zone List
 
-The dashboard lists zones from all configured DNS providers. A provider that fails to list zones is dropped from the result, so check Application Insights if an expected provider is missing.
+The dashboard lists zones from all configured DNS providers. If a provider fails to list its zones, none of its zones appear, while zones from other providers remain available. Check Application Insights if expected zones are missing.
 
-Load the zone list before issuing your first certificate. This confirms that DNS credentials, managed identity permissions, and network access are configured correctly.
+Before issuing your first certificate, select **Issue Certificate** and open the DNS zone list. Seeing the expected zones confirms that DNS credentials, managed identity permissions, and network access are configured correctly.
 
 ## Issue a Certificate
 
-1. Select a DNS provider and zone.
-2. Enter the record name under that zone.
-3. Review the resulting DNS name.
-4. Choose key options.
-5. Set advanced options if required.
-6. Submit the request and wait for the operation overlay to complete.
+Select **Issue Certificate** to open the form, then:
 
-Leave the record name empty for the zone apex, or use `*` as the leftmost label for a wildcard certificate.
+1. Choose a [validation method](#validation-methods). Use **TXT record** unless you delegate validation with CNAME records.
+2. Select the DNS zone.
+3. Add each DNS name to include in the certificate.
+4. To change the certificate name, key, ACME profile, or tags, turn on **Advanced options**.
+5. Select **Issue Certificate** and wait for the operation to complete.
 
-## Key Options
+With **TXT record**, enter the record name under the selected zone. Leave it empty for the zone apex, or use `*` as the leftmost label for a wildcard certificate.
 
-| Key type | Supported values |
+For [NS-delegated Azure DNS challenge zones](./dns-providers#ns-delegated-azure-dns-challenge-zones), select **TXT record** and the challenge zone. If the DNS name list is empty, the dashboard prefills the corresponding domain and wildcard as removable DNS names.
+
+## Validation Methods
+
+| Method | Use it when |
 | --- | --- |
-| RSA | `2048`, `3072`, `4096` |
-| EC | `P-256`, `P-384`, `P-521`, `P-256K` |
+| **TXT record** | A configured DNS provider manages the zone that contains the certificate's DNS names. |
+| **CNAME alias** | A configured DNS provider manages a separate zone that you use only for DNS-01 challenges. |
 
-The default is RSA 2048. Use EC only when the downstream service supports the selected curve.
+To use **CNAME alias**:
+
+1. Select the zone Acmebot can update.
+2. Enter the full DNS names for the certificate. The dashboard generates a unique alias in the selected zone.
+3. Create the displayed CNAME records with the DNS provider that hosts each certificate domain.
+4. Submit the request after the CNAME records are published.
+
+To choose the alias name yourself, issue the certificate with the CLI `--dns-alias` option or the API `dnsAlias` field.
 
 ## Advanced Options
 
@@ -52,13 +87,16 @@ The default is RSA 2048. Use EC only when the downstream service supports the se
 
 Certificate names can contain letters, numbers, and hyphens. If omitted in the dashboard, the dashboard derives a name from the first DNS name by replacing `*` with `wildcard` and dots with hyphens before sending the request.
 
-### Delegated DNS-01
+To switch a certificate that Acmebot does not manage, such as one imported from another certificate authority, issue a certificate with the same name. The dashboard asks for confirmation before replacing it; the ACME certificate is added as a new version of the existing Key Vault certificate.
 
-Use the delegated DNS-01 issue mode when the DNS provider selected in Acmebot manages only the validation zone, not the certificate's public DNS zone. Enter full DNS names for the certificate, select the DNS alias zone that Acmebot can update, and create the displayed CNAME records in the authoritative DNS provider before submitting.
+### Key Type
 
-### DNS Alias
+| Key type | Supported values |
+| --- | --- |
+| RSA | `2048`, `3072`, `4096` |
+| EC | `P-256`, `P-384`, `P-521`, `P-256K` |
 
-Set DNS Alias when the ACME challenge should be created under another domain. Acmebot then writes TXT records at `_acme-challenge.<dnsAlias>` with the selected DNS provider. The alias value must not include the `_acme-challenge` prefix. In delegated DNS-01 mode, the dashboard generates a unique alias record in the selected alias zone and shows the CNAME records to create in the certificate domain's DNS provider.
+The default is RSA 2048. Use EC only when the consuming service supports the selected curve. Turn on **Reuse key on renewal** to keep the same private key when the certificate is renewed.
 
 ### ACME Profile
 
@@ -70,13 +108,13 @@ Custom tags are written to the Key Vault certificate. The `Acmebot` tag is reser
 
 ## Renew a Certificate
 
-Manual renewal reuses the existing Key Vault certificate policy and starts a new issuance orchestration. Use it to rotate a certificate before its scheduled renewal window.
+Manual renewal reuses the existing Key Vault certificate policy and starts a new issuance orchestration. Use it to rotate a certificate before its scheduled renewal window. Renew is available only for certificates managed by Acmebot.
 
-Scheduled renewals run daily. Each managed certificate keeps its own renewal state and next check time. Certificates with ACME Renewal Information (ARI) use the CA's suggested window and `Retry-After` timing; certificates without renewal information use the configured fallback threshold.
+Each certificate has its own next check time. A check may refresh the renewal schedule before the certificate is due. See [Scheduled renewal](./operations#scheduled-renewal) for timing and retries.
 
 ## Revoke a Certificate
 
-Revocation sends the certificate to the configured ACME certificate authority's revoke endpoint. It does not delete the Key Vault certificate. After revocation, decide whether to delete, disable, or replace the certificate version according to your operational policy.
+Revocation sends the certificate to the configured ACME certificate authority's revoke endpoint, then automatically disables the current Key Vault certificate version. Only certificates that Acmebot issued through the configured ACME endpoint can be revoked. The certificate remains in Key Vault, and disabled certificates are excluded from automatic renewal. After revocation, decide whether to delete or replace the certificate according to your operational policy.
 
 ## Operation Status
 

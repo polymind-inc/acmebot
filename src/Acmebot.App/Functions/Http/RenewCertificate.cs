@@ -1,4 +1,5 @@
-﻿using Acmebot.App.Functions.Orchestration;
+﻿using Acmebot.App.Extensions;
+using Acmebot.App.Functions.Orchestration;
 using Acmebot.App.Services;
 
 using Azure.Functions.Worker.Extensions.HttpApi;
@@ -23,7 +24,7 @@ public partial class RenewCertificate(
         string certificateName,
         [DurableClient] DurableTaskClient starter)
     {
-        if (User.Identity?.IsAuthenticated != true)
+        if (!IsAuthenticationEnabled || User.Identity?.IsAuthenticated != true)
         {
             return Unauthorized();
         }
@@ -33,11 +34,32 @@ public partial class RenewCertificate(
             return Forbid();
         }
 
-        var certificatePolicyItem = await certificateOperationService.GetCertificatePolicyAsync(certificateName, req.HttpContext.RequestAborted);
+        var certificate = await certificateOperationService.FindCertificateAsync(certificateName, req.HttpContext.RequestAborted);
+
+        if (certificate is null)
+        {
+            return Problem($"The certificate '{certificateName}' was not found.", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        // Unmanaged certificates have no DNS provider metadata to renew with. Switching one to an ACME
+        // certificate is an explicit replacement that goes through AddCertificate instead.
+        if (!certificate.Properties.IsIssuedByAcmebot())
+        {
+            return Problem(
+                $"The certificate '{certificateName}' is not managed by Acmebot. Issue a new certificate with the same name and {AddCertificate.ReplaceExistingQueryName}=true to replace it with an ACME certificate.",
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Certificate is not managed by Acmebot");
+        }
+
+        var certificatePolicyItem = certificate.ToCertificatePolicyItem();
 
         // Manual renewal must also work after the Acmebot account has changed. In that case, the
         // current account cannot use the ARI certificate identifier issued to the previous account.
         certificatePolicyItem.CertificateId = null;
+
+        // Renewal never authorizes replacement. If an unmanaged certificate is imported under this name while
+        // the workflow runs, FinalizeOrder stops instead of overwriting it.
+        certificatePolicyItem.ReplaceExisting = false;
 
         var instanceId = await starter.ScheduleNewOrchestrationInstanceAsync(nameof(CertificateIssuanceOrchestrator.IssueCertificate), certificatePolicyItem);
 

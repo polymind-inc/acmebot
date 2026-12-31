@@ -7,7 +7,7 @@
   (App Service / Container Apps / Application Gateway / Front Door / Web PubSub / Event Grid / others)
 </p>
 <p align="center">
-  <a href="https://github.com/polymind-inc/acmebot/actions/workflows/build.yml" rel="nofollow"><img src="https://github.com/polymind-inc/acmebot/workflows/Build/badge.svg" alt="Build" style="max-width: 100%;"></a>
+  <a href="https://github.com/polymind-inc/acmebot/actions/workflows/ci.yml" rel="nofollow"><img src="https://github.com/polymind-inc/acmebot/actions/workflows/ci.yml/badge.svg" alt="CI" style="max-width: 100%;"></a>
   <a href="https://github.com/polymind-inc/acmebot/releases/latest" rel="nofollow"><img src="https://badgen.net/github/release/polymind-inc/acmebot" alt="Release" style="max-width: 100%;"></a>
   <a href="https://github.com/polymind-inc/acmebot/stargazers" rel="nofollow"><img src="https://badgen.net/github/stars/polymind-inc/acmebot" alt="Stargazers" style="max-width: 100%;"></a>
   <a href="https://github.com/polymind-inc/acmebot/network/members" rel="nofollow"><img src="https://badgen.net/github/forks/polymind-inc/acmebot" alt="Forks" style="max-width: 100%;"></a>
@@ -37,36 +37,36 @@ Acmebot is designed for teams that need to:
 - Dedicated dashboard for certificate management
 - ARI-aware renewal scheduling for each managed certificate, with CA-provided renewal windows, `Retry-After` timing, and an expiry-based fallback
 - Independent renewal state and next-check timing per certificate, built for long-running certificate fleets
-- Support for ACME v2 compliant Certification Authorities
+- Support for ACME v2 compliant certificate authorities
   - [Let's Encrypt](https://letsencrypt.org/)
-  - [GlobalSign](https://www.globalsign.com/) (Requires EAB Credentials)
-  - [Google Trust Services](https://pki.goog/) (Requires EAB Credentials)
-  - [SSL.com](https://www.ssl.com/how-to/order-free-90-day-ssl-tls-certificates-with-acme/) (Requires EAB Credentials)
-  - [ZeroSSL](https://zerossl.com/features/acme/) (Requires EAB Credentials)
+  - [GlobalSign](https://www.globalsign.com/) (requires EAB credentials)
+  - [Google Trust Services](https://pki.goog/) (requires EAB credentials)
+  - [SSL.com](https://www.ssl.com/guide/ssl-tls-certificate-issuance-and-revocation-with-acme/) (requires EAB credentials)
+  - [ZeroSSL](https://zerossl.com/features/acme/) (requires EAB credentials)
 - Certificates can be used with many Azure services
   - App Service (Web Apps / Functions / Containers)
-  - Container Apps (Include custom DNS suffix)
+  - Container Apps (including custom DNS suffix)
   - Front Door (Standard / Premium)
   - Application Gateway v2
   - API Management
   - Web PubSub (Premium)
   - Event Grid Namespaces
   - SignalR Service (Premium)
-  - Virtual Machine
+  - Virtual Machines
 
 ## Deployment
 
-Acmebot **v5 is generally available**. Deploy the latest release with a single click. The template provisions the required Function App ([Flex Consumption](https://learn.microsoft.com/en-us/azure/azure-functions/flex-consumption-plan)), Storage, Application Insights, Log Analytics, and optionally a new Key Vault.
+Acmebot **v5 is generally available**. Open the deployment guide to deploy the latest release from the Azure portal. The template provisions the required Function App ([Flex Consumption](https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan)), Storage, Application Insights, Log Analytics, and optionally a new Key Vault.
 
 The v5 deployment template supports the Azure public cloud only because Flex Consumption is not available in Azure China or Azure Government.
 
-<a href="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2Fazuredeploy.json/uiFormDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fpolymind-inc%2Facmebot%2Fmaster%2Fdeploy%2FuiFormDefinition.json" target="_blank"><img src="https://aka.ms/deploytoazurebutton" /></a>
+<a href="https://acmebot.dev/guide/deployment"><img src="https://aka.ms/deploytoazurebutton" alt="Deploy to Azure" /></a>
 
-For detailed setup instructions and DNS provider configuration, see the [Getting Started](https://acmebot.dev/guide/getting-started.html) guide.
+For detailed setup instructions and DNS provider configuration, see the [Getting Started](https://acmebot.dev/guide/getting-started) guide.
 
 ## Sponsors
 
-[![ZEN Architects](docs/images/zenarchitects.png)](https://zenarchitects.co.jp)
+[![ZEN Architects](docs/public/images/zenarchitects.png)](https://zenarchitects.co.jp)
 
 Thank you for your support of our development. Interested in supporting the project? [Become a Sponsor](https://github.com/sponsors/shibayan)
 
@@ -83,7 +83,7 @@ Commercial support is optional and intended for organizations running Acmebot in
 
 Acmebot remains fully open source and free to use under the Apache License 2.0. Community questions and bug reports continue to be handled through GitHub Discussions and Issues.
 
-To discuss commercial support, visit the [Polymind Acmebot support page](https://polymind.jp/acmebot) or see the [Support guide](https://acmebot.dev/guide/support.html).
+To discuss commercial support, visit the [Polymind Acmebot support page](https://polymind.jp/acmebot) or see the [Support guide](https://acmebot.dev/guide/support).
 
 ## Community
 

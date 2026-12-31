@@ -25,6 +25,8 @@ When app role enforcement is enabled, issue and renew operations require `Acmebo
 
 | Method | Path | Purpose |
 | --- | --- | --- |
+| `GET` | `/api/account` | Show the directory URL, CAA identities, and DNS-PERSIST-01 discovery metadata. |
+| `GET` | `/api/configuration` | Show current ACME, general, and DNS provider settings without credential values. |
 | `GET` | `/api/certificates` | List certificates from Key Vault. |
 | `POST` | `/api/certificates` | Start certificate issuance. |
 | `POST` | `/api/certificates/{certificateName}/renew` | Start manual renewal. |
@@ -32,6 +34,45 @@ When app role enforcement is enabled, issue and renew operations require `Acmebo
 | `GET` | `/api/dns-zones` | List DNS zones from configured providers. |
 | `GET` | `/api/renewals` | List automatic renewal status for certificates. |
 | `GET` | `/api/operations/{instanceId}` | Poll an issuance or renewal operation. |
+
+## Show Current Configuration
+
+`GET /api/configuration` requires an authenticated user and no app role, including when `Acmebot__RequireAppRoles=true`. Unauthenticated requests return `401 Unauthorized`. Responses use `Cache-Control: no-store`.
+
+The response contains `acme` and `general` sections and a `dnsProviders` array. Each section has a `name` and `settings` array. Each setting has `name`, `value`, and `isConfigured`: ordinary settings expose their value (or `null` when unset) with `isConfigured: null`; credentials expose `value: null` and only a boolean `isConfigured`. A configured credential means a nonblank value was loaded, not that the credential is valid or connectivity has been checked.
+
+Only explicitly selected fields are returned. Credential values, including API keys, tokens, EAB identifiers and HMAC keys, service account keys, and private key references, are omitted. URL user information, query strings, and fragments are removed. Webhook URLs and arbitrary environment variables are not included.
+
+This endpoint reports options loaded by the application; it does not contact providers, register an ACME account, or change settings. It does not validate whether the current settings can issue certificates.
+
+## Show ACME Account
+
+```http
+GET /api/account
+Accept: application/json
+```
+
+```json
+{
+  "directoryUrl": "https://acme-v02.api.letsencrypt.org/directory",
+  "caaIdentities": ["letsencrypt.org"],
+  "dnsPersist01": {
+    "preProvisioningMetadataAvailable": false,
+    "issuerDomainNames": [],
+    "accountHashPrefix": null
+  }
+}
+```
+
+This endpoint requires authentication and no app role, including when `Acmebot__RequireAppRoles=true`. Unauthenticated requests return `401 Unauthorized`. The response contains no account URL or private key material.
+
+`directoryUrl` is the configured `Acmebot__Endpoint`. `caaIdentities` comes from the ACME directory metadata and is an empty array when the CA does not advertise it. These identities do not establish DNS-PERSIST-01 support.
+
+`dnsPersist01` reports the directory's `issuerDomainNames` and `accountHashPrefix` separately from CAA identities. Missing values are represented by `[]` and `null`. `preProvisioningMetadataAvailable` is true only when the issuer names and hash prefix pass draft `-02` validation; false means the required inputs are missing or malformed, not that every interactive challenge is unsupported. Parsed metadata values are returned as advertised, even when they fail validation. No account hash or TXT record is generated, and this flag does not indicate that Acmebot supports DNS-PERSIST-01 issuance.
+
+The first successful call registers an ACME account and saves its key and account state when no account exists yet, even if this deployment has never issued a certificate. Configure the contact email and any required external account binding credentials before calling it. No DNS records are changed and no certificate order is created.
+
+The dashboard's **Account** panel uses this endpoint. See [DNS-PERSIST-01](/guide/dns-persist-01) for current limitations.
 
 ## Operation Lifecycle
 
@@ -41,7 +82,7 @@ When app role enforcement is enabled, issue and renew operations require `Acmebo
 | --- | --- |
 | `202` | Operation is pending or running. |
 | `200` | Operation completed. |
-| Problem response | Operation failed. |
+| Problem response | The operation failed, was terminated or suspended, or returned an unexpected state. |
 
 ## Issue Certificate
 
@@ -57,9 +98,21 @@ Accept: application/json
   "dnsNames": ["*.example.com"],
   "dnsProviderName": "Azure DNS",
   "keyType": "RSA",
-  "keySize": 2048,
+  "keySize": 2048
+}
+```
+
+This request also sets optional fields:
+
+```json
+{
+  "certificateName": "www-example-com",
+  "dnsNames": ["www.example.com"],
+  "dnsProviderName": "Azure DNS",
+  "keyType": "EC",
+  "keyCurveName": "P-256",
   "reuseKey": false,
-  "dnsAlias": "acme-validation.example.net",
+  "dnsAlias": "www.acme-validation.example.net",
   "profile": "tlsserver",
   "tags": {
     "owner": "platform"
@@ -67,22 +120,59 @@ Accept: application/json
 }
 ```
 
+Set `dnsAlias` only after creating the required CNAME record, and `profile` only to a value your CA advertises.
+
 ### Request Fields
 
 | Property | Required | Description |
 | --- | --- | --- |
 | `certificateName` | Yes | Key Vault certificate name. API clients must provide this value. It must be 1 to 127 characters and contain only letters, numbers, and hyphens. |
 | `dnsNames` | Yes | ASCII/punycode DNS names to include in the certificate. Omit trailing dots. Wildcards are allowed only as the leftmost label. |
-| `dnsProviderName` | Yes | Provider display name, such as `Azure DNS` or `Cloudflare`. When `dnsAlias` is set, this provider must manage the DNS alias zone. |
-| `keyType` | Yes | `RSA`, `RSA-HSM`, `EC`, or `EC-HSM`. The `-HSM` variants require a Premium-tier Key Vault and are only available through the API and CLI — the dashboard's Add Certificate dialog does not offer them. Certificates issued with an HSM key type still display correctly in the dashboard's list and details views. |
+| `dnsProviderName` | Unless `usePrevalidatedAuthorization=true` | Provider display name, such as `Azure DNS` or `Cloudflare`. When `dnsAlias` is set, this provider must manage the DNS alias zone. Ignored when using prevalidated authorization. |
+| `usePrevalidatedAuthorization` | No | Defaults to `false`. Use only authorization already validated by the configured CA, without DNS provider access or DNS challenge processing. Saved for manual and automatic renewal. |
+| `keyType` | Yes | `RSA`, `RSA-HSM`, `EC`, or `EC-HSM`. The `-HSM` variants require a Premium-tier Key Vault and are available only through the API and CLI. The dashboard's Issue Certificate form does not offer them, but it displays certificates that use them. |
 | `keySize` | For RSA/RSA-HSM | `2048`, `3072`, or `4096`. |
 | `keyCurveName` | For EC/EC-HSM | `P-256`, `P-384`, `P-521`, or `P-256K`. |
 | `reuseKey` | No | Whether Key Vault should reuse the certificate key. |
 | `dnsAlias` | No | Alternate ASCII/punycode domain used for DNS-01 validation. Acmebot writes TXT records at `_acme-challenge.<dnsAlias>`, so omit the `_acme-challenge` prefix and trailing dot from this value. |
-| `profile` | No | ACME profile to request for this certificate. When omitted, Acmebot uses `Acmebot__PreferredProfile` if configured. |
+| `profile` | No | ACME profile to request for this certificate. Omit it to use the deployment default (`Acmebot__PreferredProfile`) and clear any per-certificate profile from a reused pending operation. |
 | `tags` | No | Custom Key Vault certificate tags. `Acmebot` is reserved. |
 
 For delegated DNS-01 validation, set `dnsNames` to the certificate names and set `dnsAlias` to a unique record in a zone Acmebot can update. For each DNS name, create a CNAME from `_acme-challenge.<dnsName>` to `_acme-challenge.<dnsAlias>` in the authoritative DNS provider for the certificate domain.
+
+### Using Prevalidated Authorization
+
+For a CA that validates domains outside ACME, set `usePrevalidatedAuthorization` to `true`. This option is available through the REST API; the dashboard and CLI do not offer an issuance option for it. A DNS provider does not need to be configured, and `dnsProviderName` can be omitted:
+
+```json
+{
+  "certificateName": "prevalidated-example-com",
+  "dnsNames": ["example.com"],
+  "usePrevalidatedAuthorization": true,
+  "keyType": "RSA",
+  "keySize": 2048
+}
+```
+
+Acmebot skips DNS zone checks, DNS record writes and cleanup, TXT propagation checks, and challenge answers. If the order is already ready, issuance proceeds directly to finalization. Otherwise, every authorization returned by the CA must already be `valid`; Acmebot then waits for the order to become ready. Any authorization in another state fails the operation without falling back to DNS-01 or waiting for external challenge completion. Complete validation with the CA before retrying.
+
+The setting is stored in the certificate's internal Key Vault metadata and reused by both manual and automatic renewal. If the CA requires fresh validation on a later renewal, renewal fails until validation is completed externally. Existing certificates without this setting continue to use DNS-01. Certificate objects returned by `GET /api/certificates` include `usePrevalidatedAuthorization` so API clients can inspect the saved mode.
+
+This option does not implement DNS-PERSIST-01 challenges or make static CNAME delegation alone sufficient for DNS-01 validation.
+
+### Replacing a Certificate Not Managed by Acmebot
+
+If `certificateName` matches a Key Vault certificate that Acmebot does not manage, such as one imported from another certificate authority, the request returns `409 Conflict` and starts nothing. To replace that certificate with an ACME certificate, send the request again with the `replaceExisting` query parameter:
+
+```http
+POST /api/certificates?replaceExisting=true
+Content-Type: application/json
+Accept: application/json
+```
+
+The issued certificate is added as a new version of the existing Key Vault certificate, so services that reference the certificate without a version start using it. Certificates that Acmebot already manages are reissued without this parameter.
+
+Ownership is checked again right before the certificate is written to Key Vault. If a certificate that Acmebot does not manage appears under the same name while issuance or renewal is in progress, the operation fails without replacing it unless `replaceExisting=true` was set.
 
 ## List Certificates
 
@@ -125,6 +215,8 @@ GET /api/dns-zones
 Accept: application/json
 ```
 
+If a DNS provider fails to list its zones, its group is empty and the response still includes the other providers. If the configured providers cannot be enumerated, the request fails.
+
 ```json
 [
   {
@@ -158,6 +250,17 @@ Returns automatic renewal status for certificates visible to Acmebot.
 ]
 ```
 
+`nextCheck` and `lastCheckedAt` are `null` when no value is available. `statusKind` groups the `status` values:
+
+| `statusKind` | `status` | Meaning |
+| --- | --- | --- |
+| `scheduled` | `Scheduled` | Waiting until `nextCheck`. |
+| `active` | `Renewing` | Automatic renewal is in progress. |
+| `pending` | `Not scheduled`, `Checking` | Waiting for the daily timer to start the scheduler, or refreshing the status. |
+| `attention` | `Retrying`, `Stopped`, `Needs attention` | Renewal failed and will be retried, or the scheduler is not running. See `message`. |
+| `disabled` | `Disabled` | The certificate is disabled, so automatic renewal is paused. |
+| `neutral` | `Not managed` | The certificate is not managed by the current Acmebot endpoint. |
+
 ## Manual Renewal
 
 ```http
@@ -166,6 +269,8 @@ Accept: application/json
 ```
 
 Returns `202 Accepted` with a `Location` header for operation polling. Renewal restores the per-certificate ACME profile saved in Acmebot metadata; certificates without one use the deployment-level `Acmebot__PreferredProfile` setting when configured.
+
+Only certificates with Acmebot metadata can be renewed, including those issued through a different ACME endpoint. A missing certificate returns `404 Not Found`, and a certificate not managed by Acmebot returns `409 Conflict`; to replace it, see [Replacing a Certificate Not Managed by Acmebot](#replacing-a-certificate-not-managed-by-acmebot).
 
 ## Revocation
 
@@ -176,6 +281,8 @@ Accept: application/json
 
 Revocation waits for the ACME revoke operation to complete, disables the current Key Vault certificate version, and returns `200 OK` on success.
 
+Only certificates that Acmebot issued through the currently configured ACME endpoint can be revoked. A missing certificate returns `404 Not Found`, and any other certificate returns `409 Conflict`; revoke those through the account or certificate authority that issued them.
+
 ## Errors
 
 Validation errors return a problem response that may include field-specific errors. Orchestration failures return problem details from the failed Durable Functions instance.
@@ -184,7 +291,9 @@ Common statuses:
 
 | Status | Meaning |
 | --- | --- |
+| `400` | Request validation failed or operation instance was not found. |
 | `401` | Request is not authenticated. |
 | `403` | User does not have the required app role. |
-| `400` | Request validation failed or operation instance was not found. |
+| `404` | The certificate to renew or revoke was not found. |
+| `409` | The certificate is not managed by Acmebot, or a certificate to revoke was issued through another ACME endpoint. |
 | `500` | Operation failed unexpectedly. |

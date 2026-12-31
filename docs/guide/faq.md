@@ -6,15 +6,13 @@ description: "Frequently asked questions about Acmebot: ARI-aware automatic rene
 
 ## How does automatic renewal work?
 
-The `RenewCertificates` timer runs daily for enabled managed certificates. Each managed certificate keeps its own renewal state and next check time.
+Acmebot checks daily for eligible certificates. Each certificate follows its own renewal schedule based on ACME Renewal Information (ARI) or the configured lifetime threshold. See [Scheduled renewal](./operations#scheduled-renewal) for the default threshold and how to change it.
 
-When ACME Renewal Information (ARI) is available, Acmebot uses the CA's suggested renewal window and `Retry-After` timing to decide the next check for that certificate, then renews after the suggested window has started. Otherwise, that certificate falls back to the configured lifetime threshold and renews when the remaining certificate lifetime is no more than `Acmebot__RenewBeforeExpiry` percent (default 30):
+Timer schedules run in UTC.
 
-```text
-Acmebot__RenewBeforeExpiry=30
-```
-
-Azure Functions timer schedules run in UTC unless the hosting plan supports `WEBSITE_TIME_ZONE`.
+::: warning
+Do not set `WEBSITE_TIME_ZONE` or `TZ` on the default Flex Consumption deployment: they are [not supported on that plan](https://learn.microsoft.com/azure/azure-functions/functions-app-settings#website_time_zone) and can cause SSL and metrics problems.
+:::
 
 ## What makes Acmebot's ARI support useful for many certificates?
 
@@ -22,7 +20,7 @@ Acmebot applies ARI per certificate. A certificate can wait for its CA-provided 
 
 ## Can I use an existing Key Vault?
 
-Yes. Deploy Acmebot against the existing vault and grant the Function App identity permission to read and manage certificates. For vaults using Azure RBAC, `Key Vault Certificates Officer` is the typical role; vaults using access policies need equivalent certificate permissions.
+Yes. Deploy Acmebot against the existing vault and grant the Function App identity permission to read and manage certificates. For vaults using Azure RBAC, `Key Vault Certificates Officer` is the typical role; vaults using access policies need equivalent certificate permissions. To replace a certificate that is already in the vault, see [Move an Existing Certificate to Acmebot](./key-vault-auto-renewal#move-an-existing-certificate-to-acmebot).
 
 ## Can multiple Azure services use the same certificate?
 
@@ -31,6 +29,8 @@ Yes. Acmebot stores the certificate in Key Vault, and multiple services can cons
 ## How do I remove a certificate from Acmebot management?
 
 Delete it from Key Vault. If it must also be revoked at the certificate authority, revoke it from the dashboard or HTTP API before deleting it. Revocation also disables the current Key Vault certificate version.
+
+A deleted certificate stays in the soft-deleted state for the vault's retention period, which is 90 days by default. You cannot issue a certificate with the same name during that time unless you recover or purge the deleted one. If purge protection is enabled, you cannot purge it early. See [Key Vault soft-delete](https://learn.microsoft.com/azure/key-vault/general/soft-delete-overview).
 
 ## How do I reinstall or upgrade Acmebot without losing certificates?
 

@@ -13,7 +13,10 @@ public partial class CertificatePolicyItem : IValidatableObject
     public required string[] DnsNames { get; set; }
 
     [JsonPropertyName("dnsProviderName")]
-    public required string DnsProviderName { get; set; }
+    public string DnsProviderName { get; set; } = "";
+
+    [JsonPropertyName("usePrevalidatedAuthorization")]
+    public bool UsePrevalidatedAuthorization { get; set; }
 
     [JsonPropertyName("keyType")]
     [RegularExpression("^(RSA|RSA-HSM|EC|EC-HSM)$")]
@@ -41,6 +44,11 @@ public partial class CertificatePolicyItem : IValidatableObject
     [JsonPropertyName("certificateId")]
     public string? CertificateId { get; set; }
 
+    // Carries the replaceExisting opt-in into the durable workflow so FinalizeOrder can recheck ownership
+    // right before writing to Key Vault. AddCertificate always overwrites any value bound from the request body.
+    [JsonPropertyName("replaceExisting")]
+    public bool ReplaceExisting { get; set; }
+
     public IEnumerable<string> AliasedDnsNames => string.IsNullOrEmpty(DnsAlias) ? DnsNames : [DnsAlias];
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -55,7 +63,7 @@ public partial class CertificatePolicyItem : IValidatableObject
             yield return result;
         }
 
-        if (string.IsNullOrWhiteSpace(DnsProviderName))
+        if (!UsePrevalidatedAuthorization && string.IsNullOrWhiteSpace(DnsProviderName))
         {
             yield return new ValidationResult($"The {nameof(DnsProviderName)} is required.", [nameof(DnsProviderName)]);
         }
@@ -196,19 +204,13 @@ public partial class CertificatePolicyItem : IValidatableObject
 
     private IEnumerable<ValidationResult> ValidateKeyOptions()
     {
-        if (KeyType is "RSA" or "RSA-HSM")
+        if (KeyType is ("RSA" or "RSA-HSM") && KeySize is not (2048 or 3072 or 4096))
         {
-            if (KeySize is not (2048 or 3072 or 4096))
-            {
-                yield return new ValidationResult($"The {nameof(KeySize)} must be 2048, 3072, or 4096 when {nameof(KeyType)} is {KeyType}.", [nameof(KeySize)]);
-            }
+            yield return new ValidationResult($"The {nameof(KeySize)} must be 2048, 3072, or 4096 when {nameof(KeyType)} is {KeyType}.", [nameof(KeySize)]);
         }
-        else if (KeyType is "EC" or "EC-HSM")
+        else if (KeyType is ("EC" or "EC-HSM") && KeyCurveName is not ("P-256" or "P-384" or "P-521" or "P-256K"))
         {
-            if (KeyCurveName is not ("P-256" or "P-384" or "P-521" or "P-256K"))
-            {
-                yield return new ValidationResult($"The {nameof(KeyCurveName)} must be P-256, P-384, P-521, or P-256K when {nameof(KeyType)} is {KeyType}.", [nameof(KeyCurveName)]);
-            }
+            yield return new ValidationResult($"The {nameof(KeyCurveName)} must be P-256, P-384, P-521, or P-256K when {nameof(KeyType)} is {KeyType}.", [nameof(KeyCurveName)]);
         }
     }
 

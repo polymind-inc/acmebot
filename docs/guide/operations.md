@@ -8,15 +8,17 @@ This page covers day-to-day operation after Acmebot has been deployed.
 
 ## Scheduled Renewal
 
-The `RenewCertificates` timer runs once per day. It lists Key Vault certificates and starts renewal schedulers for certificates that:
+The `RenewCertificates` timer runs once per day at midnight UTC. It lists Key Vault certificates and ensures a renewal scheduler is running for certificates that:
 
 - Are enabled.
 - Are tagged as issued by Acmebot.
 - Match the currently configured ACME endpoint.
 
-Each managed certificate has its own renewal state, next check time, and retry behavior. A certificate that is waiting, retrying, or falling back to an expiry-based policy does not reset the renewal schedule for other certificates.
+Each managed certificate has its own renewal state, next check time, and retry behavior. Once started, its Durable Functions scheduler wakes at the next check time independently of the daily timer. A certificate that is waiting, retrying, or falling back to an expiry-based policy does not reset the renewal schedule for other certificates.
 
-Acmebot supports ACME Renewal Information (ARI). When the CA provides renewal information for a certificate, Acmebot follows the certificate authority's `suggestedWindow` when choosing the next check. It selects a random time inside that window, but checks renewal information again first when `Retry-After` is earlier. When a renewal evaluation runs after the suggested window starts, Acmebot renews the certificate and marks the new order as replacing the previous certificate when the CA supports it.
+Acmebot supports ACME Renewal Information (ARI). When the CA provides renewal information for a certificate, Acmebot selects a renewal time inside the certificate authority's `suggestedWindow`. The selection spreads certificates across the window and stays the same for the same certificate identifier and window. Acmebot renews when that selected time is reached and marks the new order as replacing the previous certificate when the CA supports it.
+
+The next check is the earlier of the selected renewal time and the next ARI refresh. The refresh interval uses `Retry-After` when provided, bounded to one minute through one day, or six hours when absent. A refresh can update the renewal time if the CA changes its suggested window.
 
 When renewal information is unavailable for a certificate, only that certificate falls back to `Acmebot__RenewBeforeExpiry`.
 
@@ -26,13 +28,25 @@ The default fallback renewal threshold is 30% of the certificate lifetime:
 Acmebot__RenewBeforeExpiry=30
 ```
 
-For example, a 90-day certificate is renewed when about 27 days remain. Use a larger value when downstream distribution takes longer or your organization requires a longer safety margin.
+For example, a 90-day certificate is renewed when about 27 days remain. Use a larger value when downstream distribution takes longer or your organization requires a longer safety margin. See [Shorter Certificate Lifetimes](./certificate-lifetimes) for upcoming CA changes and how they affect renewal timing.
 
 No separate pre-processing delay is added before due certificates are renewed.
 
-If automatic renewal fails, that certificate records a retrying state and checks again after six hours.
+### Renewal retries
+
+| Stage | What happens |
+| --- | --- |
+| DNS propagation and ACME order polling | Each check can make up to 12 attempts with [increasing delays](./troubleshooting#operation-remains-pending). |
+| Automatic issuance | If the CA reports only DNS validation problems, the scheduler can retry issuance once after three hours. |
+| Renewal evaluation | If evaluation fails or issuance still fails after any applicable retry, the scheduler marks that certificate as `Retrying` and evaluates it again after six hours. |
+
+Other certificates keep their own schedules.
 
 ## Durable Functions History
+
+::: warning
+Before upgrading from v5.1.5 or earlier, allow in-progress issuance and renewal operations to finish. See [Updating an Existing Deployment](./deployment#updating-an-existing-deployment).
+:::
 
 The `PurgeInstanceHistory` timer runs monthly and deletes completed or failed Durable Functions history older than one month, so the storage account does not accumulate old orchestration history.
 
@@ -78,6 +92,36 @@ Acmebot__Webhook__Events=Failed
 
 Supported event values are `Completed`, `Failed`, `All`, and `None`. Combine `Completed` and `Failed` with a comma when listing them explicitly. The legacy `Acmebot__Webhook=https://example.com/webhook` setting remains supported with automatic payload detection and all events enabled.
 
+### Generic payload
+
+A completed operation sends:
+
+```json
+{
+  "certificateName": "wildcard-example-com",
+  "expirationDate": "2026-07-30T00:00:00+00:00",
+  "dnsNames": ["*.example.com"],
+  "acmeEndpoint": "acme-v02.api.letsencrypt.org",
+  "keyVaultName": "my-vault.vault.azure.net",
+  "functionAppName": "func-acmebot"
+}
+```
+
+A failed operation sends:
+
+```json
+{
+  "certificateName": "wildcard-example-com",
+  "dnsNames": ["*.example.com"],
+  "keyVaultName": "my-vault.vault.azure.net",
+  "functionAppName": "func-acmebot"
+}
+```
+
+The payload has no status field or error details. Only completed operations include `acmeEndpoint` and `expirationDate`, so use the presence of `acmeEndpoint` to tell them apart. `acmeEndpoint` and `keyVaultName` contain host names. For the cause of a failure, check the operation status or Application Insights.
+
+### Delivery failures
+
 Webhook failures are logged as warnings and never roll back certificate issuance.
 
 ## Secret Rotation
@@ -92,16 +136,6 @@ To rotate DNS provider credentials:
 
 For Azure DNS and Key Vault, rotate by updating RBAC assignments or switching to a new user-assigned managed identity.
 
-## Common Failures
+## When Something Fails
 
-The most frequent operational issues are:
-
-- **Dashboard returns 401**: App Service Authentication is not configured or does not require sign-in.
-- **DNS zones do not load**: provider app settings or permissions are invalid; for Azure DNS, the managed identity may lack DNS access in the zone subscription.
-- **Name server precondition fails**: the domain is not delegated to the provider's name servers.
-- **TXT record is not found**: propagation is slow, or the validation design requires an internal resolver (`Acmebot__UseSystemNameServer=true`).
-- **ACME order becomes invalid**: review the ACME problem details; persistent configuration errors require a new operation after the DNS issue is fixed.
-- **Certificate is not renewed**: the certificate is disabled, lacks Acmebot metadata, was issued for a different endpoint, is outside the renewal window, or is not readable by the Function App identity.
-- **Endpoint still serves the old certificate**: the certificate is current in Key Vault, but the consuming Azure service has not synced it.
-
-See [Troubleshooting](./troubleshooting) for the full decision tree, and [Azure Service Integration](./service-integration) for downstream sync behavior.
+See [Troubleshooting](./troubleshooting) for symptoms and checks, and [Azure Service Integration](./service-integration) for how each service picks up a renewed certificate.

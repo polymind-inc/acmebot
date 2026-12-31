@@ -1,11 +1,11 @@
-﻿using System.Text.Json;
+﻿using System.Data.Common;
+using System.Text.Json;
 
 using Acmebot.App.Acme;
 using Acmebot.App.Extensions;
 using Acmebot.App.Infrastructure;
 using Acmebot.App.Notifications;
 using Acmebot.App.Options;
-using Acmebot.App.Providers;
 using Acmebot.App.Services;
 
 using Azure.Core;
@@ -36,7 +36,10 @@ builder.Services.AddOpenTelemetry()
        .WithMetrics(metrics => metrics.AddHttpClientInstrumentation())
        .WithTracing(tracing => tracing.AddHttpClientInstrumentation())
        .UseFunctionsWorkerDefaults()
-       .UseAzureMonitorExporter();
+       .UseAzureMonitorExporter(options =>
+       {
+           options.Credential = CreateApplicationInsightsCredential(builder.Configuration["APPLICATIONINSIGHTS_AUTHENTICATION_STRING"]);
+       });
 
 builder.Services.Configure<JsonSerializerOptions>(options =>
 {
@@ -59,7 +62,7 @@ builder.Services.AddSingleton<CertificateQueryService>();
 builder.Services.AddSingleton<DnsZoneQueryService>();
 builder.Services.AddSingleton<CertificateOperationService>();
 
-builder.Services.AddSingleton(provider =>
+builder.Services.AddSingleton<ILookupClient>(provider =>
 {
     var options = provider.GetRequiredService<IOptions<AcmebotOptions>>().Value;
 
@@ -149,51 +152,7 @@ builder.Services.AddSingleton<IWebhookPayloadBuilder>(provider =>
 });
 
 // Add DNS Providers
-builder.Services.AddSingleton<IEnumerable<IDnsProvider>>(provider =>
-{
-    var options = provider.GetRequiredService<IOptions<AcmebotOptions>>().Value;
-    var environment = provider.GetRequiredService<AzureEnvironment>();
-    var tokenCredential = provider.GetRequiredService<TokenCredential>();
-
-    var dnsProviders = new List<IDnsProvider>();
-
-    dnsProviders.TryAdd(options.AcmeDns, o => new AcmeDnsProvider(o));
-    dnsProviders.TryAdd(options.Akamai, o => new AkamaiEdgeDnsProvider(o));
-    dnsProviders.TryAdd(options.AzureDns, o => new AzureDnsProvider(
-        o,
-        environment.ResourceManager,
-        ResolveCredential(environment, tokenCredential, o.ManagedIdentityClientId)));
-    dnsProviders.TryAdd(options.AzurePrivateDns, o => new AzurePrivateDnsProvider(
-        o,
-        environment.ResourceManager,
-        ResolveCredential(environment, tokenCredential, o.ManagedIdentityClientId)));
-    dnsProviders.TryAdd(options.Cloudflare, o => new CloudflareProvider(o));
-    dnsProviders.TryAdd(options.CustomDns, o => new CustomDnsProvider(o));
-    dnsProviders.TryAdd(options.DnsMadeEasy, o => new DnsMadeEasyProvider(o));
-    dnsProviders.TryAdd(options.GandiLiveDns, o => new GandiLiveDnsProvider(o));
-    dnsProviders.TryAdd(options.GoDaddy, o => new GoDaddyProvider(o));
-    dnsProviders.TryAdd(options.GoogleDns, o => new GoogleDnsProvider(
-        o,
-        environment.ResourceManager.Audience,
-        ResolveCredential(environment, tokenCredential, o.ManagedIdentityClientId)));
-    dnsProviders.TryAdd(options.IonosDns, o => new IonosDnsProvider(o));
-    dnsProviders.TryAdd(options.Ovh, o => new OvhProvider(o));
-    dnsProviders.TryAdd(options.PowerDns, o => new PowerDnsProvider(o));
-    dnsProviders.TryAdd(options.Regfish, o => new RegfishProvider(o));
-    dnsProviders.TryAdd(options.Route53, o => new Route53Provider(
-        o,
-        environment.ResourceManager.Audience,
-        ResolveCredential(environment, tokenCredential, o.ManagedIdentityClientId)));
-    dnsProviders.TryAdd(options.TransIp, o => new TransIpProvider(options, o, tokenCredential));
-    dnsProviders.TryAdd(options.UnitedDomains, o => new UnitedDomainsProvider(o));
-
-    if (dnsProviders.Count == 0)
-    {
-        throw new NotSupportedException("No DNS provider is configured. Configure one before starting Acmebot.");
-    }
-
-    return dnsProviders;
-});
+builder.Services.AddDnsProviders();
 
 builder.Build().Run();
 
@@ -202,17 +161,29 @@ return;
 static bool HasAzureFilesContentShare(IConfiguration configuration)
     => !string.IsNullOrEmpty(configuration["WEBSITE_CONTENTAZUREFILECONNECTIONSTRING"]) || !string.IsNullOrEmpty(configuration["WEBSITE_CONTENTSHARE"]);
 
-static TokenCredential ResolveCredential(AzureEnvironment environment, TokenCredential tokenCredential, string? managedIdentityClientId)
+static TokenCredential? CreateApplicationInsightsCredential(string? authenticationString)
 {
-    if (string.IsNullOrWhiteSpace(managedIdentityClientId))
+    if (string.IsNullOrWhiteSpace(authenticationString))
     {
-        return tokenCredential;
+        return null;
     }
 
-    var managedIdentityId = ManagedIdentityId.FromUserAssignedClientId(managedIdentityClientId);
-
-    return new ManagedIdentityCredential(new ManagedIdentityCredentialOptions(managedIdentityId)
+    var settings = new DbConnectionStringBuilder { ConnectionString = authenticationString };
+    if (!settings.TryGetValue("Authorization", out var authorization) ||
+        !string.Equals(authorization.ToString(), "AAD", StringComparison.OrdinalIgnoreCase))
     {
-        AuthorityHost = environment.AuthorityHost
-    });
+        throw new InvalidOperationException("APPLICATIONINSIGHTS_AUTHENTICATION_STRING requires Authorization=AAD.");
+    }
+
+    if (!settings.TryGetValue("ClientId", out var clientId))
+    {
+        return new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned);
+    }
+
+    if (!Guid.TryParse(clientId.ToString(), out var id))
+    {
+        throw new InvalidOperationException("APPLICATIONINSIGHTS_AUTHENTICATION_STRING requires a valid managed identity ClientId.");
+    }
+
+    return new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(id.ToString()));
 }

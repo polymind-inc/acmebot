@@ -508,25 +508,7 @@ public sealed class AcmeClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(account);
 
-        var directory = await EnsureDirectoryAsync(forceRefresh: false, cancellationToken).ConfigureAwait(false);
-
-        if (directory.RevokeCertificate is null)
-        {
-            throw new InvalidOperationException("The ACME server does not advertise the revokeCert resource.");
-        }
-
-        var request = new AcmeRevocationRequest
-        {
-            Certificate = Base64Url.EncodeToString(certificateDer.Span),
-            Reason = reason
-        };
-
-        _ = await SendSignedRequestAsync(
-            directory.RevokeCertificate,
-            account.Signer,
-            account.AccountUrl,
-            SerializeUtf8(request),
-            cancellationToken).ConfigureAwait(false);
+        await RevokeCertificateCoreAsync(account.Signer, account.AccountUrl, certificateDer, reason, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task RevokeCertificateAsync(
@@ -537,6 +519,11 @@ public sealed class AcmeClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(certificateSigner);
 
+        await RevokeCertificateCoreAsync(certificateSigner, null, certificateDer, reason, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RevokeCertificateCoreAsync(AcmeSigner signer, Uri? keyId, ReadOnlyMemory<byte> certificateDer, int? reason, CancellationToken cancellationToken)
+    {
         var directory = await EnsureDirectoryAsync(forceRefresh: false, cancellationToken).ConfigureAwait(false);
 
         if (directory.RevokeCertificate is null)
@@ -552,8 +539,8 @@ public sealed class AcmeClient : IDisposable
 
         _ = await SendSignedRequestAsync(
             directory.RevokeCertificate,
-            certificateSigner,
-            keyId: null,
+            signer,
+            keyId,
             SerializeUtf8(request),
             cancellationToken).ConfigureAwait(false);
     }

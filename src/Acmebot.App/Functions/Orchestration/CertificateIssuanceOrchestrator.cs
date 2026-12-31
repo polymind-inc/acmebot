@@ -1,5 +1,7 @@
 ﻿using Acmebot.Acme.Models;
+using Acmebot.App.Acme;
 using Acmebot.App.Models;
+using Acmebot.App.Providers;
 
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.DurableTask;
@@ -18,55 +20,40 @@ public partial class CertificateIssuanceOrchestrator
 
         try
         {
-            // 前提条件をチェック
-            certificatePolicyItem.DnsProviderName = await context.CallDns01PreconditionAsync(certificatePolicyItem);
+            var zones = certificatePolicyItem.UsePrevalidatedAuthorization
+                ? Array.Empty<DnsZone>()
+                : await context.CallDns01PreconditionAsync(certificatePolicyItem);
 
-            // 新しく ACME Order を作成する (ARI で更新扱いにする場合は既存証明書の Certificate ID を replaces に指定)
             var orderDetails = await context.CallOrderAsync((certificatePolicyItem.DnsNames, certificatePolicyItem.CertificateId, certificatePolicyItem.Profile));
 
-            // 既に確認済みの場合は Challenge をスキップする
             if (orderDetails.Payload.Status != AcmeOrderStatuses.Ready)
             {
-                // ACME DNS-01 Challenge を実行
-                var (challengeResults, propagationSeconds) = await context.CallDns01AuthorizationAsync((certificatePolicyItem.DnsProviderName, certificatePolicyItem.DnsAlias, orderDetails.Payload.Authorizations));
-
-                try
+                if (certificatePolicyItem.UsePrevalidatedAuthorization)
                 {
-                    // DNS Provider が指定した分だけ後続の処理を遅延させる
-                    LogDnsChallengePropagationDelay(logger, certificatePolicyItem.CertificateName, propagationSeconds);
-
-                    await context.CreateTimer(context.CurrentUtcDateTime.AddSeconds(propagationSeconds), CancellationToken.None);
-
-                    // 正しく追加した DNS TXT レコードが引けるか確認
-                    await context.CallCheckDnsChallengeAsync(challengeResults, TaskOptions.FromRetryPolicy(_retryPolicy));
-
-                    // ACME Answer Challenge を実行
-                    await context.CallAnswerChallengesAsync(challengeResults);
-
-                    // ACME Order のステータスが ready になるまで 60 秒待機
-                    await context.CallCheckIsReadyAsync((orderDetails, challengeResults), TaskOptions.FromRetryPolicy(_retryPolicy));
+                    await context.CallCheckPrevalidatedAuthorizationsAsync(orderDetails.Payload.Authorizations);
+                    await context.CallCheckIsReadyAsync((orderDetails, (IReadOnlyList<AcmeChallengeResult>)[]), TaskOptions.FromRetryPolicy(PollingRetryPolicy));
                 }
-                finally
+                else
                 {
-                    // 作成した DNS レコードを削除
-                    await context.CallCleanupDnsChallengeAsync((certificatePolicyItem.DnsProviderName, challengeResults));
+                    await ValidateOrderAsync(context, certificatePolicyItem, orderDetails, zones, logger);
                 }
             }
 
-            // Key Vault で CSR を作成し Finalize を実行
             orderDetails = await context.CallFinalizeOrderAsync((certificatePolicyItem, orderDetails));
 
-            // Finalize の時点でステータスが valid の時点はスキップ
             if (orderDetails.Payload.Status != AcmeOrderStatuses.Valid)
             {
-                // Finalize 後のステータスが valid になるまで 60 秒待機
-                orderDetails = await context.CallCheckIsValidAsync(orderDetails, TaskOptions.FromRetryPolicy(_retryPolicy));
+                orderDetails = await context.CallCheckIsValidAsync(orderDetails, TaskOptions.FromRetryPolicy(PollingRetryPolicy));
             }
 
-            // 証明書をダウンロードし Key Vault に保存された秘密鍵とマージ
-            var certificate = await context.CallMergeCertificateAsync((certificatePolicyItem.CertificateName, orderDetails));
+            var certificate = await context.CallMergeCertificateAsync((
+                certificatePolicyItem.CertificateName,
+                orderDetails,
+                (bool?)certificatePolicyItem.UsePrevalidatedAuthorization,
+                certificatePolicyItem.DnsProviderName ?? "",
+                certificatePolicyItem.DnsAlias,
+                certificatePolicyItem.Profile ?? ""));
 
-            // 証明書の更新が完了後に Webhook を送信する
             await context.CallSendCompletedEventAsync((certificate.Name, certificate.ExpiresOn, certificatePolicyItem.DnsNames));
 
             LogCertificateIssuanceCompleted(logger, certificate.Name, certificate.ExpiresOn);
@@ -81,7 +68,58 @@ public partial class CertificateIssuanceOrchestrator
         }
     }
 
-    private readonly RetryPolicy _retryPolicy = new(12, TimeSpan.FromSeconds(5))
+    private static async Task ValidateOrderAsync(
+        TaskOrchestrationContext context,
+        CertificatePolicyItem certificatePolicyItem,
+        OrderDetails orderDetails,
+        IReadOnlyList<DnsZone> zones,
+        ILogger logger)
+    {
+        IReadOnlyList<AcmeChallengeResult> challengeResults = [];
+        var propagationSeconds = 0;
+
+        if (orderDetails.Payload.Authorizations.Count > 0)
+        {
+            (challengeResults, propagationSeconds) = await context.CallDns01AuthorizationAsync((certificatePolicyItem.DnsProviderName, certificatePolicyItem.DnsAlias, orderDetails.Payload.Authorizations, zones));
+        }
+
+        if (challengeResults.Count == 0)
+        {
+            // Valid authorizations can precede the order's transition to Ready.
+            await context.CallCheckIsReadyAsync((orderDetails, challengeResults), TaskOptions.FromRetryPolicy(PollingRetryPolicy));
+            return;
+        }
+
+        var validationSucceeded = false;
+        try
+        {
+            LogDnsChallengePropagationDelay(logger, certificatePolicyItem.CertificateName, propagationSeconds);
+
+            await context.CreateTimer(context.CurrentUtcDateTime.AddSeconds(propagationSeconds), CancellationToken.None);
+            await context.CallCheckDnsChallengeAsync(challengeResults, TaskOptions.FromRetryPolicy(PollingRetryPolicy));
+            await context.CallAnswerChallengesAsync(challengeResults);
+            await context.CallCheckIsReadyAsync((orderDetails, challengeResults), TaskOptions.FromRetryPolicy(PollingRetryPolicy));
+            validationSucceeded = true;
+        }
+        finally
+        {
+            try
+            {
+                await context.CallCleanupDnsChallengeAsync((certificatePolicyItem.DnsProviderName, challengeResults, zones));
+            }
+            catch (Exception ex) when (!validationSucceeded)
+            {
+                LogDnsChallengeCleanupFailedAfterValidationFailure(logger, ex, certificatePolicyItem.CertificateName);
+            }
+        }
+    }
+
+    // Allow slow DNS propagation and CA processing without increasing the number of queries.
+    internal static RetryPolicy PollingRetryPolicy { get; } = new(
+        maxNumberOfAttempts: 12,
+        firstRetryInterval: TimeSpan.FromSeconds(5),
+        backoffCoefficient: 2,
+        maxRetryInterval: TimeSpan.FromMinutes(1))
     {
         HandleFailure = taskFailureDetails => taskFailureDetails.IsCausedBy<RetriableActivityException>()
     };
@@ -91,6 +129,9 @@ public partial class CertificateIssuanceOrchestrator
 
     [LoggerMessage(LogLevel.Information, "DNS challenge propagation wait started. CertificateName: {CertificateName}. DelaySeconds: {DelaySeconds}")]
     private static partial void LogDnsChallengePropagationDelay(ILogger logger, string certificateName, long delaySeconds);
+
+    [LoggerMessage(LogLevel.Error, "DNS challenge cleanup failed after validation failed. CertificateName: {CertificateName}")]
+    private static partial void LogDnsChallengeCleanupFailedAfterValidationFailure(ILogger logger, Exception exception, string certificateName);
 
     [LoggerMessage(LogLevel.Information, "Certificate issuance completed. CertificateName: {CertificateName}. ExpiresOn: {ExpiresOn}")]
     private static partial void LogCertificateIssuanceCompleted(ILogger logger, string certificateName, DateTimeOffset expiresOn);

@@ -12,7 +12,13 @@ The Function App serves the dashboard and API endpoints with anonymous trigger a
 
 Configure App Service Authentication and require sign-in before requests reach the app. Microsoft Entra ID is the typical provider for Azure-hosted deployments.
 
+The dashboard and every API endpoint return `401` unless App Service Authentication is enabled (`WEBSITE_AUTH_ENABLED=true`) and the caller is authenticated. Supplying identity headers alone does not satisfy this requirement when authentication is disabled.
+
 The HTTP triggers are configured with anonymous trigger authorization so App Service Authentication can provide the authenticated user principal to the application. Do not rely on a Functions host key as the only protection for the dashboard or API in v5 deployments.
+
+### Response Headers
+
+All responses include `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, and `X-Content-Type-Options: nosniff`, so the dashboard cannot be embedded in another site's frame for clickjacking.
 
 ## App Roles
 
@@ -48,6 +54,7 @@ Recommended scopes:
 | Resource | Permission |
 | --- | --- |
 | Key Vault | `Key Vault Certificates Officer` or equivalent certificate permissions. |
+| Key Vault key for TransIP | `Key Vault Crypto User`, or the **Get** and **Sign** key permissions. Required only when using TransIP DNS. |
 | Azure DNS zone | `DNS Zone Contributor` or a narrower custom role. |
 | Azure Private DNS zone | `Private DNS Zone Contributor` or a narrower custom role. |
 | Route 53 IAM role | Trust policy that allows the selected managed identity web identity token to assume the role. |
@@ -59,6 +66,8 @@ Prefer assigning roles at the individual zone or vault scope rather than subscri
 
 External DNS provider credentials are stored as Function App app settings. Treat them as operational secrets.
 
+The shared REST client does not follow HTTP redirects, including when a provider uses a custom signing handler. Configure the final API endpoint for providers with a configurable URL; a redirect response is treated as a failed provider request.
+
 Recommendations:
 
 - Use provider API tokens instead of account-wide credentials when available.
@@ -67,6 +76,14 @@ Recommendations:
 - Use App Service Key Vault references for secret values when your operations model supports it.
 - Rotate credentials regularly.
 - Restart the Function App after updating credentials.
+
+## Deployment Parameters
+
+The deployment template accepts ACME credentials, DNS provider credentials, and additional app settings through secure object parameters. For `additionalAppSettings`, place the name/value pairs inside its `settings` array; see [Additional App Settings](../guide/deployment#additional-app-settings) for the format and migration from the previous array parameter.
+
+Secure parameters prevent Azure Resource Manager from retaining those parameter values in deployment history. They do not encrypt local parameter files, remove values from shell history or external logs, or change who can read Function App app settings. Parent templates must also mark forwarded secret input parameters as secure. Prefer App Service Key Vault references when passing secret app settings.
+
+Earlier template versions accepted `additionalAppSettings` as a non-secure array. If you passed credentials or signed webhook URLs directly through that parameter, treat the corresponding deployment history as containing secrets. Rotate those credentials or webhook URLs and remove the affected deployment history according to your retention policy. Updating the template does not remove values from earlier deployments or copies of their logs.
 
 ## Key Vault
 
@@ -87,10 +104,13 @@ Acmebot needs outbound access to:
 - DNS provider APIs.
 - Azure Resource Manager when using Azure DNS providers.
 - Azure Key Vault.
+- Azure Storage, for deployment packages, Functions runtime data, and ACME state.
+- Azure Monitor, for Application Insights telemetry.
 - The configured webhook endpoint, if any.
-- DNS resolvers used for challenge verification.
+- Google Public DNS (`8.8.8.8` and `8.8.4.4`, port 53) for challenge verification, or your own resolver when `Acmebot__UseSystemNameServer=true`.
+- GitHub Releases, to download the application package during deployment and updates.
 
-When using private networking or restricted outbound access, allow these dependencies explicitly.
+When using private networking or restricted outbound access, allow these dependencies explicitly. See [Networking](../guide/deployment#networking) for virtual network integration.
 
 ## Webhooks
 

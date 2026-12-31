@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { Activity, AlertTriangle, BadgeCheck, CircleSlash, ExternalLink, Info, PowerOff, Shield, ShieldAlert, ShieldCheck, UserRound, X } from 'lucide-vue-next';
+import { AlertTriangle, BadgeCheck, CircleSlash, ExternalLink, Info, PowerOff, Settings, Shield, ShieldAlert, ShieldCheck, UserRound, X } from 'lucide-vue-next';
 
-import { formatApiError, getAccount, getCertificateRenewals, getCertificates, getDnsZones, issueCertificate, renewCertificate, revokeCertificate } from '@/api/acmebotApi';
+import { formatApiError, getAccount, getCertificateRenewals, getCertificates, getConfiguration, getDnsZones, isUnmanagedCertificateConflict, issueCertificate, renewCertificate, revokeCertificate } from '@/api/acmebotApi';
 import { getLatestRelease } from '@/api/releases';
-import type { AccountInfo, CertificateItem, CertificatePolicyItem, CertificateRenewalItem, DnsZoneGroup, ReleaseInfo } from '@/api/types';
+import type { AccountInfo, CertificateItem, CertificatePolicyItem, CertificateRenewalItem, ConfigurationInfo, DnsZoneGroup, ReleaseInfo } from '@/api/types';
 import AccountDrawer from '@/components/AccountDrawer.vue';
 import AddCertificateDialog from '@/components/AddCertificateDialog.vue';
 import CertificateTable from '@/components/CertificateTable.vue';
-import ConfirmRevokeDialog from '@/components/ConfirmRevokeDialog.vue';
+import ConfirmCertificateDialog from '@/components/ConfirmCertificateDialog.vue';
+import ConfigurationDrawer from '@/components/ConfigurationDrawer.vue';
 import DetailsDrawer from '@/components/DetailsDrawer.vue';
 import OperationOverlay from '@/components/OperationOverlay.vue';
 import ToastStack, { type ToastMessage } from '@/components/ToastStack.vue';
@@ -21,7 +22,11 @@ const renewals = ref<CertificateRenewalItem[]>([]);
 const accountInfo = ref<AccountInfo | null>(null);
 const selectedCertificate = ref<CertificateItem | null>(null);
 const pendingRevokeCertificate = ref<CertificateItem | null>(null);
+const pendingReplacePolicy = ref<CertificatePolicyItem | null>(null);
 const accountDrawerOpen = ref(false);
+const configurationDrawerOpen = ref(false);
+const configuration = ref<ConfigurationInfo | null>(null);
+const configurationState = reactive({ loading: false, error: '' });
 const addDialogOpen = ref(false);
 const detailsBusy = ref(false);
 const toasts = ref<ToastMessage[]>([]);
@@ -68,7 +73,6 @@ const summary = computed(() => {
   );
 
   return {
-    total: certificates.value.length,
     managed: certificates.value.filter((certificate) => getCertificateCategory(certificate) === 'managed').length,
     otherCa: certificates.value.filter((certificate) => getCertificateCategory(certificate) === 'other-ca').length,
     unmanaged: certificates.value.filter((certificate) => getCertificateCategory(certificate) === 'unmanaged').length,
@@ -165,6 +169,29 @@ async function openAccountDrawer(): Promise<void> {
   }
 }
 
+async function openConfigurationDrawer(): Promise<void> {
+  configurationDrawerOpen.value = true;
+  await loadConfiguration();
+}
+
+async function loadConfiguration(): Promise<void> {
+  if (configurationState.loading) {
+    return;
+  }
+
+  configurationState.loading = true;
+  configurationState.error = '';
+  configuration.value = null;
+
+  try {
+    configuration.value = await getConfiguration();
+  } catch (error) {
+    configurationState.error = formatApiError(error);
+  } finally {
+    configurationState.loading = false;
+  }
+}
+
 async function loadAccount(): Promise<void> {
   if (accountState.loading) {
     return;
@@ -231,7 +258,7 @@ async function refreshCertificates(): Promise<void> {
   await Promise.all([loadCertificates(), loadRenewals()]);
 }
 
-async function runCertificateOperation(title: string, message: string, action: () => Promise<void>): Promise<void> {
+async function runCertificateOperation(title: string, message: string, action: () => Promise<void>, handleError?: (error: unknown) => boolean): Promise<void> {
   operation.active = true;
   operation.title = title;
   operation.message = message;
@@ -243,14 +270,36 @@ async function runCertificateOperation(title: string, message: string, action: (
     selectedCertificate.value = null;
     await refreshCertificates();
   } catch (error) {
-    pushToast('error', 'Operation failed', formatApiError(error));
+    if (!handleError?.(error)) {
+      pushToast('error', 'Operation failed', formatApiError(error));
+    }
   } finally {
     operation.active = false;
   }
 }
 
 async function handleIssueCertificate(policy: CertificatePolicyItem): Promise<void> {
-  await runCertificateOperation('Issuing certificate', 'Issuing certificate...', () => issueCertificate(policy));
+  await runCertificateOperation('Issuing certificate', 'Issuing certificate...', () => issueCertificate(policy), (error) => {
+    if (!isUnmanagedCertificateConflict(error)) {
+      return false;
+    }
+
+    // Replacing a certificate that Acmebot does not manage needs explicit confirmation before resending.
+    pendingReplacePolicy.value = policy;
+    return true;
+  });
+}
+
+async function confirmReplaceCertificate(): Promise<void> {
+  if (!pendingReplacePolicy.value) {
+    return;
+  }
+
+  const policy = pendingReplacePolicy.value;
+
+  pendingReplacePolicy.value = null;
+
+  await runCertificateOperation('Issuing certificate', 'Issuing certificate...', () => issueCertificate(policy, { replaceExisting: true }));
 }
 
 async function handleRenewCertificate(certificate: CertificateItem): Promise<void> {
@@ -319,6 +368,19 @@ async function confirmRevokeCertificate(): Promise<void> {
             class="header-status header-status--button"
             type="button"
             aria-haspopup="dialog"
+            :aria-expanded="configurationDrawerOpen"
+            @click="openConfigurationDrawer"
+          >
+            <Settings
+              :size="16"
+              aria-hidden="true"
+            />
+            <span>Configuration</span>
+          </button>
+          <button
+            class="header-status header-status--button"
+            type="button"
+            aria-haspopup="dialog"
             :aria-expanded="accountDrawerOpen"
             @click="openAccountDrawer"
           >
@@ -328,13 +390,6 @@ async function confirmRevokeCertificate(): Promise<void> {
             />
             <span>Account</span>
           </button>
-          <div class="header-status">
-            <Activity
-              :size="16"
-              aria-hidden="true"
-            />
-            <span>{{ summary.total }} certificates</span>
-          </div>
         </div>
       </div>
     </header>
@@ -521,6 +576,15 @@ async function confirmRevokeCertificate(): Promise<void> {
       @retry="loadAccount"
     />
 
+    <ConfigurationDrawer
+      :open="configurationDrawerOpen"
+      :configuration="configuration"
+      :loading="configurationState.loading"
+      :error="configurationState.error"
+      @close="configurationDrawerOpen = false"
+      @refresh="loadConfiguration"
+    />
+
     <DetailsDrawer
       :open="selectedCertificate !== null"
       :certificate="selectedCertificate"
@@ -533,12 +597,22 @@ async function confirmRevokeCertificate(): Promise<void> {
       @copy="handleCopy"
     />
 
-    <ConfirmRevokeDialog
+    <ConfirmCertificateDialog
+      action="revoke"
       :open="pendingRevokeCertificate !== null"
       :certificate-name="pendingRevokeCertificate?.name ?? ''"
       :busy="detailsBusy || operation.active"
       @cancel="pendingRevokeCertificate = null"
       @confirm="confirmRevokeCertificate"
+    />
+
+    <ConfirmCertificateDialog
+      action="replace"
+      :open="pendingReplacePolicy !== null"
+      :certificate-name="pendingReplacePolicy?.certificateName ?? ''"
+      :busy="operation.active"
+      @cancel="pendingReplacePolicy = null"
+      @confirm="confirmReplaceCertificate"
     />
 
     <OperationOverlay

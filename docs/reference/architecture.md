@@ -6,13 +6,15 @@ description: "Acmebot architecture: how the Function App coordinates ACME orders
 
 Acmebot is a Function App that coordinates ACME certificate orders, DNS-01 validation, Key Vault certificate operations, scheduled renewal, and optional notifications.
 
+For replay compatibility, account locking, and other implementation details, see the [contributor notes](https://github.com/polymind-inc/acmebot/blob/master/eng/internals.md).
+
 ## Components
 
 | Component | Responsibility |
 | --- | --- |
-| Dashboard | Browser UI for certificate operations. |
+| Dashboard | Web interface for certificate operations. |
 | HTTP API | Authenticated endpoints for certificate and DNS operations. |
-| Durable Functions | Long-running issuance, renewal, and revocation orchestration. |
+| Durable Functions | Long-running issuance and renewal orchestration. Revocation completes within its HTTP request. |
 | DNS providers | Create and delete DNS-01 TXT records. |
 | ACME client | Communicates with the configured ACME directory. |
 | Key Vault certificate client | Creates certificate operations and merges issued certificate chains. |
@@ -35,11 +37,15 @@ Acmebot is a Function App that coordinates ACME certificate orders, DNS-01 valid
 12. Acmebot downloads the issued chain and merges it into Key Vault.
 13. Acmebot stores metadata tags and sends a completion webhook.
 
-DNS records are always cleaned up after challenge processing, even when an operation fails.
+Acmebot attempts to remove challenge records even when validation fails. If a provider fails to delete a record, Acmebot logs the failure and attempts to remove the remaining records. When validation and cleanup both fail, the operation reports the validation failure. Provider errors can leave records that require manual cleanup. See [DNS providers](../guide/dns-providers) for delegated apex handling.
+
+When there are no authorization URLs or all authorizations are already valid, issuance skips DNS writes, propagation waits, TXT checks, challenge answers, and cleanup. It still waits for the order to become ready before finalization. Orders that are immediately ready still run the precondition check first.
+
+REST API callers can opt into `usePrevalidatedAuthorization`. In that mode, issuance also skips the DNS precondition and requires no DNS provider. An order that is already ready proceeds to finalization; otherwise, the `CheckPrevalidatedAuthorizations` activity requires every authorization to be valid before polling for order readiness. Any other authorization state fails without challenge processing or DNS-01 fallback.
 
 ## Renewal Flow
 
-The scheduled renewal timer runs daily and starts certificate-level renewal evaluation.
+The scheduled renewal timer runs daily at midnight UTC and ensures a Durable Functions renewal scheduler is running for each eligible certificate. Each scheduler wakes at its own next check time independently of the daily timer.
 
 The renewal flow:
 
@@ -47,11 +53,11 @@ The renewal flow:
 2. Filters to enabled certificates tagged as Acmebot-managed.
 3. Filters to the current ACME endpoint.
 4. Maintains independent renewal state and next check time for each certificate.
-5. Uses ACME Renewal Information (ARI) when available, selecting that certificate's next check from the CA's suggested window and `Retry-After` timing.
-6. Renews after the suggested window has started, or falls back to `RenewBeforeExpiry` lifetime-percentage renewal when renewal information is unavailable for the certificate.
+5. Uses ACME Renewal Information (ARI) when available to select a renewal time within the CA's suggested window. The selection is stable for the same certificate identifier and window. The next check is the earlier of that time and the next ARI refresh, using `Retry-After` bounded to one minute through one day, or six hours when absent.
+6. Renews when the selected time is reached, or falls back to `RenewBeforeExpiry` lifetime-percentage renewal when renewal information is unavailable for the certificate. If an ARI refresh changes the suggested window, it updates the selected renewal time.
 7. Reissues each due certificate with its stored Key Vault policy and sends the previous certificate identifier as `replaces` when ARI is available.
 
-Automatic renewal failures put only that certificate into a retrying state. It waits six hours, then evaluates that certificate again.
+The scheduler handles failures independently for each certificate. See [Renewal retries](../guide/operations#renewal-retries) for the timing of issuance retries and reevaluation.
 
 ## State Storage
 
@@ -63,6 +69,10 @@ Acmebot keeps ACME account state in one of two locations, depending on the envir
 | With Azure Files content share | File system under `%HOME%/data/.acmebot/<endpoint-host>/`. |
 
 The v5 deployment template creates the `acmebot-state` container.
+
+When several workers start at the same time, a lock scoped to the endpoint host lets one worker create the ACME account while the others wait and reuse it. This lock has not been verified across hosts on mounted Azure Files.
+
+The file system store uses fixed filenames directly under the endpoint directory. Limit write access to this directory, its contents, and its ancestors to trusted principals.
 
 ## Identity
 
@@ -86,6 +96,8 @@ Acmebot stores internal metadata in the `Acmebot` certificate tag as JSON. The m
 - ACME endpoint host.
 - DNS provider name.
 - Optional DNS alias.
+- Optional per-certificate ACME profile. An unset profile allows the deployment default to apply on renewal.
+- Whether issuance uses prevalidated authorization, restored for manual and automatic renewal (defaults to false for older certificates).
 - ACME certificate identifier used for renewal information.
 
 Older certificates with legacy tags are still read for compatibility.

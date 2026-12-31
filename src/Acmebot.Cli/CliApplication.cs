@@ -1,4 +1,6 @@
-﻿using Azure.Identity;
+﻿using System.Net;
+
+using Azure.Identity;
 
 namespace Acmebot.Cli;
 
@@ -71,7 +73,7 @@ internal static class CliApplication
         }
     }
 
-    private static async Task<int> RunCommandAsync(
+    internal static async Task<int> RunCommandAsync(
         CommandLine commandLine,
         CliOptions options,
         AcmebotApiClient client,
@@ -83,11 +85,38 @@ internal static class CliApplication
 
         return command switch
         {
+            "account" => await RunAccountCommandAsync(commandLine, options, client, output, cancellationToken),
             "certificate" => await RunCertificateCommandAsync(commandLine, options, client, output, error, cancellationToken),
             "dns-zone" => await RunDnsZoneCommandAsync(commandLine, options, client, output, cancellationToken),
             "operation" => await RunOperationCommandAsync(commandLine, options, client, output, error, cancellationToken),
             _ => throw new CliException($"Unknown command '{commandLine.Arguments[0]}'.")
         };
+    }
+
+    private static async Task<int> RunAccountCommandAsync(
+        CommandLine commandLine,
+        CliOptions options,
+        AcmebotApiClient client,
+        TextWriter output,
+        CancellationToken cancellationToken)
+    {
+        if (commandLine.Arguments.Count < 2)
+        {
+            throw new CliException("Missing account subcommand.");
+        }
+
+        if (!string.Equals(commandLine.Arguments[1], "show", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new CliException($"Unknown account subcommand '{commandLine.Arguments[1]}'.");
+        }
+
+        EnsureNoExtraArguments(commandLine, 2);
+
+        var account = await client.GetAccountAsync(cancellationToken);
+
+        await OutputFormatter.WriteAccountAsync(output, account, options.OutputFormat, cancellationToken);
+
+        return ExitCodes.Success;
     }
 
     private static async Task<int> RunConfigCommandAsync(CommandLine commandLine, TextWriter output)
@@ -270,18 +299,22 @@ internal static class CliApplication
         EnsureNoExtraArguments(commandLine, commandOffset);
 
         var policy = CertificatePolicyFactory.Create(commandLine);
-        var operationLocation = await client.IssueCertificateAsync(policy, cancellationToken);
-        var operationInstanceId = GetOperationInstanceId(operationLocation);
-        var wait = ShouldWait(commandLine);
+        var replaceExisting = commandLine.GetFlag("replace-existing");
+        Uri operationLocation;
 
-        if (wait)
+        try
         {
-            await client.WaitForOperationAsync(operationLocation, options.PollInterval, options.Timeout, error, cancellationToken);
+            operationLocation = await client.IssueCertificateAsync(policy, replaceExisting, cancellationToken);
+        }
+        catch (AcmebotApiException ex) when (ex.StatusCode == HttpStatusCode.Conflict && !replaceExisting)
+        {
+            throw new AcmebotApiException(
+                ex.StatusCode,
+                $"The certificate '{policy.CertificateName}' already exists in Key Vault and is not managed by Acmebot. Specify '--replace-existing' to replace it with an ACME certificate.",
+                ex.ProblemDetails);
         }
 
-        await OutputFormatter.WriteOperationResultAsync(output, operationInstanceId, wait, options.OutputFormat, cancellationToken);
-
-        return ExitCodes.Success;
+        return await WriteOperationAsync(operationLocation, ShouldWait(commandLine), options, client, output, error, cancellationToken);
     }
 
     private static async Task<int> RenewCertificateAsync(
@@ -295,8 +328,14 @@ internal static class CliApplication
     {
         var certificateName = GetSingleArgument(commandLine, commandOffset, "certificate name");
         var operationLocation = await client.RenewCertificateAsync(certificateName, cancellationToken);
+        return await WriteOperationAsync(operationLocation, ShouldWait(commandLine), options, client, output, error, cancellationToken);
+    }
+
+    private static async Task<int> WriteOperationAsync(
+        Uri operationLocation, bool wait, CliOptions options, AcmebotApiClient client,
+        TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
         var operationInstanceId = GetOperationInstanceId(operationLocation);
-        var wait = ShouldWait(commandLine);
 
         if (wait)
         {
@@ -401,10 +440,7 @@ internal static class CliApplication
             throw new CliException("Option '--endpoint' requires a value.");
         }
 
-        if (!Uri.TryCreate(value, UriKind.Absolute, out _))
-        {
-            throw new CliException("Option '--endpoint' must be an absolute URL.");
-        }
+        CliOptions.ValidateEndpoint(value);
 
         return value.Trim();
     }

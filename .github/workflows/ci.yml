@@ -8,8 +8,8 @@ on:
 
 env:
   DOTNET_VERSION: 10.0.x
-  NODE_VERSION: 24.x
-  BICEP_VERSION: 0.44.1
+  NODE_VERSION: 26.x
+  BICEP_VERSION: 0.48.1
 
 permissions: {}
 
@@ -21,21 +21,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
 
       - name: Set up .NET ${{ env.DOTNET_VERSION }}
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Build backend
-        run: |
-          dotnet restore ./Acmebot.slnx
-          dotnet format --verify-no-changes --verbosity detailed --no-restore ./Acmebot.slnx
-          dotnet build -c Release --no-restore ./Acmebot.slnx
-
-      - name: Test backend
-        run: dotnet test -c Release --no-build --no-restore ./Acmebot.slnx
+      - name: Validate backend
+        shell: pwsh
+        run: ./eng/validate.ps1 -Scope Backend
 
   dashboard:
     name: Dashboard
@@ -44,21 +39,18 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
 
       - name: Set up Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: src/Acmebot.App/ClientApp/package-lock.json
 
-      - name: Build dashboard
-        working-directory: ./src/Acmebot.App/ClientApp
-        run: |
-          npm ci
-          npm run lint
-          npm run build
+      - name: Validate dashboard
+        shell: pwsh
+        run: ./eng/validate.ps1 -Scope Dashboard
 
   bicep:
     name: Bicep
@@ -67,7 +59,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
 
       - name: Set up Bicep ${{ env.BICEP_VERSION }}
         run: |
@@ -75,11 +67,8 @@ jobs:
           az bicep install --version v${{ env.BICEP_VERSION }}
 
       - name: Validate Bicep templates
-        run: |
-          az bicep build -f ./deploy/azuredeploy.bicep
-          az bicep build -f ./deploy/update/azuredeploy.bicep
-          az bicep build -f ./deploy/migrate/azuredeploy.bicep
-          git diff --exit-code --quiet
+        shell: pwsh
+        run: ./eng/validate.ps1 -Scope Bicep
 
   build:
     name: CI result

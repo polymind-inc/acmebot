@@ -67,6 +67,8 @@ acmebot config set --audience api://<application-client-id>
 
 The audience value must be an application ID URI or endpoint origin. Do not pass a token scope such as `user_impersonation` or `.default`; the CLI appends `/.default` internally.
 
+The endpoint must be an absolute HTTPS URL without embedded user credentials. This applies to command-line options, environment variables, and saved configuration. Operation status URLs must also use HTTPS and match the endpoint's host and port. The CLI rejects other destinations before attaching an access token.
+
 When using `az login` or Azure CLI-backed credentials against an application ID URI such as `api://<application-client-id>`, the application registration used by App Service Authentication must allow the Microsoft Azure CLI public client. In the application registration, open **Expose an API**, add an authorized client application with client ID `04b07795-8ddb-461a-bbee-02f9e1bf7b46`, and select the `user_impersonation` scope.
 
 ## Global Options
@@ -122,6 +124,22 @@ Configuration precedence is:
 
 ## Commands
 
+### `account show`
+
+Shows the configured directory URL, CAA identities, and DNS-PERSIST-01 discovery metadata from `GET /api/account`. It accepts the global options and requires authentication, with no app role.
+
+```bash
+acmebot account show
+acmebot account show --format json
+acmebot account show --json | jq '.dnsPersist01'
+```
+
+The default table format prints each field on its own line and joins CAA identities and DNS-PERSIST-01 issuer domain names with commas. If the CA advertises none, it shows `<none>`. It also reports whether the directory provides valid pre-provisioning metadata and shows the account hash prefix. This status does not enable DNS-PERSIST-01 issuance or record generation. If the Acmebot deployment does not return this metadata, the status is **Unknown** and the JSON value is `null`.
+
+On a deployment with no ACME account, the first successful call registers one and saves its state. Configure contact and required external account binding settings first. The command does not generate or publish DNS records, and issuance through DNS-PERSIST-01 is not supported yet.
+
+The account URL is not included in table or JSON output.
+
 ### `certificate list`
 
 Lists Key Vault certificates visible to Acmebot.
@@ -145,22 +163,35 @@ acmebot certificate issue --dns-name "*.example.com" --dns-provider "Azure DNS"
 | `--dns-name <value>` | DNS name to include in the certificate. Required and repeatable. Duplicate names are removed case-insensitively. |
 | `--name <value>` | Key Vault certificate name. If omitted, the CLI derives the name from the first DNS name before calling the API. Only letters, numbers, and hyphens are allowed. |
 | `--dns-provider <value>` | DNS provider display name, such as `Azure DNS` or `Cloudflare`. Required. When `--dns-alias` is set, this provider must manage the DNS alias zone. |
-| `--key-type <type>` | Certificate key type. Valid values are `RSA`, `RSA-HSM`, `EC`, and `EC-HSM`. The `-HSM` variants require a Premium-tier Key Vault and are only available through the CLI and API — the dashboard's Add Certificate dialog does not offer them. Certificates issued with an HSM key type still display correctly in the dashboard's list and details views. Defaults to `RSA`. |
+| `--key-type <type>` | Certificate key type. Valid values are `RSA`, `RSA-HSM`, `EC`, and `EC-HSM`. The `-HSM` variants require a Premium-tier Key Vault and are available only through the CLI and API. The dashboard's Issue Certificate form does not offer them, but it displays certificates that use them. Defaults to `RSA`. |
 | `--key-size <size>` | RSA/RSA-HSM key size. Valid values are `2048`, `3072`, and `4096`. Defaults to `2048`. Valid only with `--key-type RSA` or `--key-type RSA-HSM`. |
 | `--key-curve <curve>` | EC/EC-HSM key curve. Valid values are `P-256`, `P-384`, `P-521`, and `P-256K`. Defaults to `P-256`. Valid only with `--key-type EC` or `--key-type EC-HSM`. |
 | `--reuse-key` | Reuse the existing Key Vault certificate key. |
 | `--dns-alias <value>` | DNS-01 validation alias. Omit the `_acme-challenge` prefix. |
 | `--profile <value>` | ACME profile to request for this certificate. If omitted, Acmebot uses the deployment-level preferred profile when configured. |
 | `--tag <name=value>` | Key Vault certificate tag. Repeatable. The `Acmebot` tag name is reserved. |
+| `--replace-existing` | Replace an existing Key Vault certificate with the same name that Acmebot does not manage. Without this option, the CLI fails instead of replacing it. |
 | `--no-wait` | Return after the operation is accepted instead of polling until completion. |
 
 By default, `certificate issue` waits for the Durable Functions operation to complete and prints the operation instance ID. Use `--no-wait` for asynchronous scripts.
 
-For delegated DNS-01 validation, pass full certificate DNS names with `--dns-name`, pass a unique alias record with `--dns-alias`, and create CNAME records from `_acme-challenge.<dns-name>` to `_acme-challenge.<dns-alias>` before issuing.
+To switch a certificate imported from another certificate authority to an ACME certificate, issue a certificate with the same `--name` and `--replace-existing`. The ACME certificate is added as a new version of the existing Key Vault certificate.
+
+For **CNAME-delegated** DNS-01 validation, pass full certificate DNS names with `--dns-name`, pass a unique alias record with `--dns-alias`, and create CNAME records from `_acme-challenge.<dns-name>` to `_acme-challenge.<dns-alias>` before issuing.
+
+For **NS-delegated Azure DNS** validation, delegate `_acme-challenge.example.org` from the externally managed parent zone to a public Azure DNS zone of that exact name. Do **not** pass `--dns-alias`:
+
+```bash
+acmebot certificate issue --name wildcard-example-org \
+  --dns-name example.org --dns-name "*.example.org" \
+  --dns-provider "Azure DNS"
+```
+
+You can also issue these certificates from the dashboard with the **TXT record** validation method. See [DNS Providers](../guide/dns-providers.md#ns-delegated-azure-dns-challenge-zones) for the required delegation and TXT record handling.
 
 ### `certificate renew`
 
-Starts manual renewal for an existing Key Vault certificate.
+Starts manual renewal for an existing Key Vault certificate managed by Acmebot. To switch a certificate that Acmebot does not manage, use `certificate issue --replace-existing` instead.
 
 ```bash
 acmebot certificate renew wildcard-example-com
@@ -170,7 +201,7 @@ Use `--no-wait` to return after Acmebot accepts the renewal operation.
 
 ### `certificate revoke`
 
-Revokes an existing certificate through the configured ACME certificate authority and disables the current Key Vault certificate version.
+Revokes an existing certificate through the configured ACME certificate authority and disables the current Key Vault certificate version. Only certificates that Acmebot issued through the configured ACME endpoint can be revoked.
 
 ```bash
 acmebot certificate revoke wildcard-example-com

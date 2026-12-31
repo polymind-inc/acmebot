@@ -14,14 +14,22 @@ using Azure.Security.KeyVault.Keys.Cryptography;
 
 namespace Acmebot.App.Providers;
 
-public class TransIpProvider : IDnsProvider
+public class TransIpProvider : IDnsProvider, IDisposable
 {
     public TransIpProvider(AcmebotOptions acmeOptions, TransIpOptions options, TokenCredential credential)
     {
         var keyUri = new Uri(new Uri(acmeOptions.VaultBaseUrl), $"/keys/{options.PrivateKeyName}");
         var cryptoClient = new CryptographyClient(keyUri, credential);
 
-        _transIpClient = new TransIpClient(options.CustomerName, cryptoClient);
+        _transIpClient = new TransIpClient(new TransIpSignHandler(options.CustomerName, cryptoClient)
+        {
+            InnerHandler = new HttpClientHandler()
+        });
+    }
+
+    internal TransIpProvider(HttpMessageHandler handler)
+    {
+        _transIpClient = new TransIpClient(handler);
     }
 
     private readonly TransIpClient _transIpClient;
@@ -34,7 +42,7 @@ public class TransIpProvider : IDnsProvider
     {
         var zones = await _transIpClient.ListDomainsAsync(cancellationToken);
 
-        return zones.Select(x => new DnsZone(this) { Id = x.Name, Name = x.Name, NameServers = x.NameServers?.Select(xs => xs.Hostname).ToArray() ?? [] }).ToArray();
+        return zones.Select(x => new DnsZone { Id = x.Name, Name = x.Name, NameServers = x.NameServers?.Select(xs => xs.Hostname).ToArray() ?? [] }).ToArray();
     }
 
     public async Task CreateTxtRecordAsync(DnsZone zone, string relativeRecordName, string[] values, CancellationToken cancellationToken = default)
@@ -57,7 +65,7 @@ public class TransIpProvider : IDnsProvider
     {
         var records = await _transIpClient.ListRecordsAsync(zone.Name, cancellationToken);
 
-        var recordsToDelete = records.Where(x => x.Name == relativeRecordName && x.Type == "TXT");
+        var recordsToDelete = records.Where(x => x.Type == "TXT" && string.Equals(x.Name, relativeRecordName, StringComparison.OrdinalIgnoreCase));
 
         foreach (var record in recordsToDelete)
         {
@@ -72,14 +80,25 @@ public class TransIpProvider : IDnsProvider
         }
     }
 
-    private class TransIpClient
+    public void Dispose()
     {
-        public TransIpClient(string customerName, CryptographyClient cryptoClient)
-        {
-            _httpClient = DnsProviderHttpClient.Create("https://api.transip.nl/v6/", new TransIpSignHandler(customerName, cryptoClient));
-        }
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
 
-        private readonly HttpClient _httpClient;
+    protected virtual void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _transIpClient.Dispose();
+        }
+    }
+
+    private sealed class TransIpClient(HttpMessageHandler handler) : IDisposable
+    {
+        private readonly HttpClient _httpClient = DnsProviderHttpClient.Create("https://api.transip.nl/v6/", handler);
+
+        public void Dispose() => _httpClient.Dispose();
 
         public async Task<IReadOnlyList<Domain>> ListDomainsAsync(CancellationToken cancellationToken = default)
         {
@@ -102,29 +121,39 @@ public class TransIpProvider : IDnsProvider
                 DnsEntry = entry
             };
 
-            var response = await _httpClient.DeleteAsJsonAsync($"domains/{zoneName}/dns", request, cancellationToken);
+            using var response = await _httpClient.DeleteAsJsonAsync($"domains/{zoneName}/dns", request, cancellationToken);
 
             response.EnsureSuccessStatusCode();
         }
 
         public async Task CreateRecordAsync(string zoneName, DnsEntry entry, CancellationToken cancellationToken = default)
         {
-            var request = new DnsEntryRequest
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"domains/{zoneName}/dns")
             {
-                DnsEntry = entry
+                Content = JsonContent.Create(new DnsEntryRequest { DnsEntry = entry })
             };
 
-            var response = await _httpClient.PostAsJsonAsync($"domains/{zoneName}/dns", request, cancellationToken);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
 
             response.EnsureSuccessStatusCode();
         }
     }
 
-    private class TransIpSignHandler(string customerName, CryptographyClient cryptoClient) : DelegatingHandler(new HttpClientHandler())
+    private sealed class TransIpSignHandler(string customerName, CryptographyClient cryptoClient) : DelegatingHandler
     {
         private readonly HttpClient _httpClient = DnsProviderHttpClient.Create("https://api.transip.nl/v6/");
 
         private TransIpToken? _token;
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _httpClient.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -163,7 +192,7 @@ public class TransIpProvider : IDnsProvider
 
             var signature = await SignRequestAsync(body, cancellationToken);
 
-            var request = new HttpRequestMessage(HttpMethod.Post, "auth")
+            using var request = new HttpRequestMessage(HttpMethod.Post, "auth")
             {
                 Headers =
                 {
@@ -172,7 +201,7 @@ public class TransIpProvider : IDnsProvider
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
 
-            var response = await _httpClient.SendAsync(request, cancellationToken);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
 
             response.EnsureSuccessStatusCode();
 

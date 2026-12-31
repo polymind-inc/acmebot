@@ -11,6 +11,7 @@ import {
 } from 'reka-ui';
 
 const props = defineProps<{
+  action: 'replace' | 'revoke';
   open: boolean;
   certificateName: string;
   busy: boolean;
@@ -44,10 +45,15 @@ function handleOpenChange(open: boolean): void {
         </div>
         <div class="confirm-panel__body">
           <AlertDialogTitle class="confirm-panel__title">
-            Revoke certificate
+            {{ action === 'replace' ? 'Replace' : 'Revoke' }} certificate
           </AlertDialogTitle>
           <AlertDialogDescription class="confirm-panel__description">
-            This will revoke "{{ certificateName }}". Existing bindings that depend on this certificate may stop validating.
+            <template v-if="action === 'replace'">
+              "{{ certificateName }}" already exists in Key Vault and is not managed by Acmebot. Issuing will add an ACME certificate as its new version, and services that reference this certificate will start using it.
+            </template>
+            <template v-else>
+              This will revoke "{{ certificateName }}". Existing bindings that depend on this certificate may stop validating.
+            </template>
           </AlertDialogDescription>
         </div>
         <div class="confirm-panel__actions">
@@ -66,7 +72,7 @@ function handleOpenChange(open: boolean): void {
             :disabled="busy"
             @click="emit('confirm')"
           >
-            Revoke
+            {{ action === 'replace' ? 'Replace' : 'Revoke' }}
           </button>
         </div>
       </AlertDialogContent>
