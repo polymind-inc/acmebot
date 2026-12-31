@@ -28,6 +28,12 @@ public partial class DnsChallengeActivities(
         }
 
         var provider = dnsZoneQueryService.GetProvider(certificatePolicyItem.DnsProviderName);
+        if (provider is AcmeDnsProvider && !string.IsNullOrEmpty(certificatePolicyItem.DnsAlias) &&
+            certificatePolicyItem.DnsNames.Distinct(StringComparer.OrdinalIgnoreCase).Count() > 2)
+        {
+            throw new PreconditionException("An acme-dns alias supports at most two distinct DNS names. Use separate mappings or split the certificate.");
+        }
+
         var zones = await provider.ListZonesAsync();
 
         var recordZones = new List<DnsZone>();

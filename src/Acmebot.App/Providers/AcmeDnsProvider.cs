@@ -8,14 +8,24 @@ namespace Acmebot.App.Providers;
 
 public class AcmeDnsProvider : IDnsProvider
 {
-    private readonly AcmeDnsClient _acmeDnsClient;
-    private readonly IReadOnlyDictionary<string, AcmeDnsZoneOptions> _zoneOptions;
+    private readonly Lazy<Configuration> _configuration;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+
+    private sealed record Configuration(IReadOnlyDictionary<string, AcmeDnsZoneOptions> Zones, AcmeDnsClient Client);
 
     public AcmeDnsProvider(AcmeDnsOptions options) : this(options, null)
     {
     }
 
-    internal AcmeDnsProvider(AcmeDnsOptions options, HttpMessageHandler? handler)
+    internal AcmeDnsProvider(AcmeDnsOptions options, HttpMessageHandler? handler, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    {
+        // The provider list is shared. Surface configuration errors only when this provider is used.
+        _configuration = new Lazy<Configuration>(() => CreateConfiguration(options, handler));
+        _delay = delay ?? Task.Delay;
+        PropagationDelay = TimeSpan.FromSeconds(options.PropagationSeconds);
+    }
+
+    private static Configuration CreateConfiguration(AcmeDnsOptions options, HttpMessageHandler? handler)
     {
         var idnMapping = new IdnMapping();
         var normalizedZones = options.Zones.Select(x => new { Name = idnMapping.GetAscii(x.Name), Options = x }).ToArray();
@@ -37,9 +47,8 @@ public class AcmeDnsProvider : IDnsProvider
             throw new InvalidOperationException($"Configure a unique acme-dns Subdomain for each zone. Conflicting zones: {string.Join(", ", sharedRegistration.Select(x => x.Name))}.");
         }
 
-        _zoneOptions = normalizedZones.ToDictionary(x => x.Name, x => x.Options, StringComparer.OrdinalIgnoreCase);
-        _acmeDnsClient = new AcmeDnsClient(options.Endpoint, handler);
-        PropagationDelay = TimeSpan.FromSeconds(options.PropagationSeconds);
+        var zones = normalizedZones.ToDictionary(x => x.Name, x => x.Options, StringComparer.OrdinalIgnoreCase);
+        return new Configuration(zones, new AcmeDnsClient(options.Endpoint, handler));
     }
 
     public string Name => "acme-dns";
@@ -48,13 +57,9 @@ public class AcmeDnsProvider : IDnsProvider
 
     public Task<IReadOnlyList<DnsZone>> ListZonesAsync(CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<DnsZone> zones = _zoneOptions.Values
-                                                    .Select(x => new DnsZone
-                                                    {
-                                                        Id = x.Name,
-                                                        Name = x.Name
-                                                    })
-                                                    .ToArray();
+        IReadOnlyList<DnsZone> zones = _configuration.Value.Zones.Values
+            .Select(x => new DnsZone { Id = x.Name, Name = x.Name })
+            .ToArray();
 
         return Task.FromResult(zones);
     }
@@ -67,7 +72,8 @@ public class AcmeDnsProvider : IDnsProvider
             throw new InvalidOperationException($"Configure a separate acme-dns mapping for '{relativeRecordName}.{zone.Name}'.");
         }
 
-        if (!_zoneOptions.TryGetValue(zone.Name, out var zoneOption))
+        var configuration = _configuration.Value;
+        if (!configuration.Zones.TryGetValue(zone.Name, out var zoneOption))
         {
             throw new InvalidOperationException($"No acme-dns configuration was found for zone '{zone.Name}'.");
         }
@@ -80,9 +86,16 @@ public class AcmeDnsProvider : IDnsProvider
             throw new InvalidOperationException($"acme-dns supports at most two distinct TXT values per delegated record. Zone '{zone.Name}' requires {distinctValues.Length}.");
         }
 
+        // acme-dns rotates the oldest row using whole-second timestamps. On immediate
+        // redelivery, a tie can send both writes to the same row unless we wait first.
+        if (distinctValues.Length == 2)
+        {
+            await _delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+
         foreach (var value in distinctValues)
         {
-            await _acmeDnsClient.UpdateTxtRecordAsync(zoneOption, value, cancellationToken);
+            await configuration.Client.UpdateTxtRecordAsync(zoneOption, value, cancellationToken);
         }
     }
 

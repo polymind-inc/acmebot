@@ -35,11 +35,12 @@ public sealed class AcmeDnsProviderTests
     [Theory]
     [InlineData("bücher.example", "xn--bcher-kva.example")]
     [InlineData("example.com", "EXAMPLE.COM")]
-    public void Constructor_RejectsEquivalentZoneNames(string firstName, string secondName)
+    public async Task ListZonesAsync_RejectsEquivalentZoneNames(string firstName, string secondName)
     {
         var options = CreateOptions(firstName, secondName);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => new AcmeDnsProvider(options));
+        var provider = new AcmeDnsProvider(options);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.ListZonesAsync(TestContext.Current.CancellationToken));
 
         Assert.Contains("zone names must be unique", exception.Message);
     }
@@ -48,7 +49,7 @@ public sealed class AcmeDnsProviderTests
     public async Task CreateTxtRecordAsync_UpdatesTwoDistinctValuesOnceEach()
     {
         using var handler = new RecordingHandler();
-        var provider = new AcmeDnsProvider(CreateOptions("example.com"), handler);
+        var provider = new AcmeDnsProvider(CreateOptions("example.com"), handler, handler.DelayAsync);
         var zone = Assert.Single(await provider.ListZonesAsync(TestContext.Current.CancellationToken));
 
         await provider.CreateTxtRecordAsync(zone, "_acme-challenge", ["apex", "wildcard", "apex"], TestContext.Current.CancellationToken);
@@ -61,7 +62,7 @@ public sealed class AcmeDnsProviderTests
     public async Task CreateTxtRecordAsync_RejectsMoreThanTwoValuesBeforeUpdating()
     {
         using var handler = new RecordingHandler();
-        var provider = new AcmeDnsProvider(CreateOptions("example.com"), handler);
+        var provider = new AcmeDnsProvider(CreateOptions("example.com"), handler, handler.DelayAsync);
         var zone = Assert.Single(await provider.ListZonesAsync(TestContext.Current.CancellationToken));
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -75,7 +76,7 @@ public sealed class AcmeDnsProviderTests
     public async Task CreateTxtRecordAsync_DisposesFailedResponseAndStopsUpdating()
     {
         using var handler = new RecordingHandler(HttpStatusCode.Forbidden);
-        var provider = new AcmeDnsProvider(CreateOptions("example.com"), handler);
+        var provider = new AcmeDnsProvider(CreateOptions("example.com"), handler, handler.DelayAsync);
         var zone = Assert.Single(await provider.ListZonesAsync(TestContext.Current.CancellationToken));
 
         var exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
@@ -90,7 +91,7 @@ public sealed class AcmeDnsProviderTests
     public async Task CreateTxtRecordAsync_RejectsUnmappedChildBeforeUpdatingParent()
     {
         using var handler = new RecordingHandler();
-        var provider = new AcmeDnsProvider(CreateOptions("example.com"), handler);
+        var provider = new AcmeDnsProvider(CreateOptions("example.com"), handler, handler.DelayAsync);
         var zones = await provider.ListZonesAsync(TestContext.Current.CancellationToken);
         var zone = zones.FindDnsZone("_acme-challenge.www.example.com");
 
@@ -124,14 +125,30 @@ public sealed class AcmeDnsProviderTests
     [Theory]
     [InlineData("subdomain")]
     [InlineData("SUBDOMAIN")]
-    public void Constructor_RejectsSharedRegistration(string subdomain)
+    public async Task ListZonesAsync_RejectsSharedRegistration(string subdomain)
     {
         var options = CreateOptions("example.com", "www.example.com");
         options.Zones[1].Subdomain = subdomain;
 
-        var exception = Assert.Throws<InvalidOperationException>(() => new AcmeDnsProvider(options));
+        var provider = new AcmeDnsProvider(options);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.ListZonesAsync(TestContext.Current.CancellationToken));
 
         Assert.Contains("Subdomain", exception.Message);
+    }
+
+    [Fact]
+    public async Task CreateTxtRecordAsync_ImmediateRedeliveryStartsInANewSecond()
+    {
+        using var handler = new RecordingHandler();
+        var provider = new AcmeDnsProvider(CreateOptions("example.com"), handler, handler.DelayAsync);
+        var token = TestContext.Current.CancellationToken;
+        var zone = Assert.Single(await provider.ListZonesAsync(token));
+
+        await provider.CreateTxtRecordAsync(zone, "_acme-challenge", ["apex", "wildcard"], token);
+        await provider.CreateTxtRecordAsync(zone, "_acme-challenge", ["apex", "wildcard"], token);
+
+        Assert.Equal([1L, 1L, 2L, 2L], handler.Seconds);
+        Assert.Equal(["apex", "wildcard", "apex", "wildcard"], handler.Requests.Select(x => x.Txt));
     }
 
     private static AcmeDnsOptions CreateOptions(params string[] names) => new()
@@ -150,6 +167,16 @@ public sealed class AcmeDnsProviderTests
 
     private sealed class RecordingHandler(HttpStatusCode statusCode = HttpStatusCode.OK) : HttpMessageHandler
     {
+        private TimeSpan _elapsed;
+
+        public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _elapsed += delay;
+            return Task.CompletedTask;
+        }
+
+        public List<long> Seconds { get; } = [];
         public List<RecordedRequest> Requests { get; } = [];
         public List<TrackingContent> Responses { get; } = [];
 
@@ -158,6 +185,7 @@ public sealed class AcmeDnsProviderTests
             Assert.Equal(HttpMethod.Post, request.Method);
             Assert.Contains(request.Headers.UserAgent, x => x.Product?.Name == "Acmebot");
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            Seconds.Add((long)_elapsed.TotalSeconds);
             Requests.Add(new RecordedRequest(request.RequestUri,
                 Assert.Single(request.Headers.GetValues("X-Api-User")),
                 Assert.Single(request.Headers.GetValues("X-Api-Key")),

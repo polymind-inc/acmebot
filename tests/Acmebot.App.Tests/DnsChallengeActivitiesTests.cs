@@ -63,8 +63,12 @@ public sealed class DnsChallengeActivitiesTests
         policy.DnsNames = ["example.com", "*.example.com"];
         Assert.Equal("example.com", Assert.Single(await activities.Dns01Precondition(policy)).Name);
 
-        policy.DnsNames = ["other.example.net"];
+        policy.DnsNames = ["other.example.net", "*.other.example.net", "www.other.example.net"];
         policy.DnsAlias = "example.com";
+        var aliasError = await Assert.ThrowsAsync<PreconditionException>(() => activities.Dns01Precondition(policy));
+        Assert.Contains("at most two", aliasError.Message);
+
+        policy.DnsNames = ["other.example.net", "*.other.example.net"];
         Assert.Equal("example.com", Assert.Single(await activities.Dns01Precondition(policy)).Name);
     }
 

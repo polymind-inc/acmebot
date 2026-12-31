@@ -51,6 +51,20 @@ public sealed class DnsZoneQueryServiceTests
     }
 
     [Fact]
+    public async Task GetAllDnsZonesAsync_InvalidAcmeDnsSettingsDoNotBlockOtherProviders()
+    {
+        var invalid = new AcmeDnsProvider(new Options.AcmeDnsOptions { Endpoint = "invalid" });
+        var working = new TestDnsProvider("Working DNS", [CreateZone("example", "example.com")]);
+        var service = CreateService(invalid, working);
+
+        var groups = await service.GetAllDnsZonesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(groups[0].DnsZones);
+        Assert.Equal("example.com", Assert.Single(groups[1].DnsZones).Name);
+        Assert.Same(working, service.GetProvider("Working DNS"));
+    }
+
+    [Fact]
     public async Task GetAllDnsZonesAsync_WhenProviderEnumerationFails_PropagatesFailure()
     {
         var failure = new InvalidOperationException("Could not enumerate DNS providers.");
