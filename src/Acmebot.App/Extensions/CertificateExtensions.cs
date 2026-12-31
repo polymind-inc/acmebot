@@ -61,6 +61,7 @@ internal static class CertificateExtensions
 
         return new CertificatePolicyItem
         {
+            IsRenewal = true,
             CertificateName = certificate.Name,
             DnsNames = dnsNames.Length > 0 ? dnsNames : [certificate.Policy.Subject[3..]],
             DnsProviderName = metadata?.DnsProvider ?? "",

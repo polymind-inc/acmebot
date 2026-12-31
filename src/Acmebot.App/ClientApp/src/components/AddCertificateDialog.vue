@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { CirclePlus, KeyRound, ShieldPlus, Tag, X } from 'lucide-vue-next';
 
-import type { CertificatePolicyItem, DnsZoneGroup, KeyCurveName, KeyType, SelectableDnsZone } from '@/api/types';
+import { ecKeyCurves, rsaKeySizes, type CertificatePolicyItem, type DnsZoneGroup, type KeyCurveName, type KeyType, type SelectableDnsZone } from '@/api/types';
 import { displayDnsName } from '@/utils/certificates';
 import { createCertificateName, createDelegatedDnsAlias, getNsDelegatedDnsNames } from '@/utils/dnsNames';
 
@@ -38,21 +38,26 @@ type IssueMode = 'managed' | 'delegated';
 
 const selectedZone = ref<SelectableDnsZone | null>(null);
 
-const validKeySizes = [2048, 3072, 4096];
-const validKeyCurves: KeyCurveName[] = ['P-256', 'P-384', 'P-521', 'P-256K'];
+const keyOptionList = new Intl.ListFormat('en', { type: 'disjunction' });
+
+function createAdvancedOptions() {
+  return {
+    certificateName: '',
+    keyType: 'RSA' as KeyType,
+    keySize: 2048,
+    keyCurveName: 'P-256' as KeyCurveName,
+    reuseKey: false,
+    profile: '',
+    tags: [] as CertificateTagInput[],
+  };
+}
 
 const form = reactive({
   issueMode: 'managed' as IssueMode,
   dnsNames: [] as string[],
   dnsProviderName: '',
   useAdvancedOptions: false,
-  certificateName: '',
-  keyType: 'RSA' as KeyType,
-  keySize: 2048,
-  keyCurveName: 'P-256' as KeyCurveName,
-  reuseKey: false,
-  profile: '',
-  tags: [] as CertificateTagInput[],
+  ...createAdvancedOptions(),
 });
 
 const delegated = computed(() => form.issueMode === 'delegated');
@@ -137,13 +142,7 @@ watch(
   () => form.useAdvancedOptions,
   (useAdvancedOptions) => {
     if (!useAdvancedOptions) {
-      form.certificateName = '';
-      form.keyType = 'RSA';
-      form.keySize = 2048;
-      form.keyCurveName = 'P-256';
-      form.reuseKey = false;
-      form.profile = '';
-      form.tags = [];
+      Object.assign(form, createAdvancedOptions());
     }
   },
 );
@@ -154,13 +153,7 @@ function resetForm(): void {
   form.dnsNames = [];
   form.dnsProviderName = '';
   form.useAdvancedOptions = false;
-  form.certificateName = '';
-  form.keyType = 'RSA';
-  form.keySize = 2048;
-  form.keyCurveName = 'P-256';
-  form.reuseKey = false;
-  form.profile = '';
-  form.tags = [];
+  Object.assign(form, createAdvancedOptions());
 }
 
 function validateCertificateName(certificateName: string): string {
@@ -182,12 +175,12 @@ function validateCertificateName(certificateName: string): string {
 }
 
 function validateKeyOptions(): string {
-  if (form.keyType === 'RSA' && !validKeySizes.includes(form.keySize)) {
-    return 'Key Size must be 2048, 3072, or 4096 when Key Type is RSA.';
+  if (form.keyType === 'RSA' && !rsaKeySizes.includes(form.keySize)) {
+    return `Key Size must be ${keyOptionList.format(rsaKeySizes.map(String))} when Key Type is RSA.`;
   }
 
-  if (form.keyType === 'EC' && !validKeyCurves.includes(form.keyCurveName)) {
-    return 'Curve must be P-256, P-384, P-521, or P-256K when Key Type is EC.';
+  if (form.keyType === 'EC' && !ecKeyCurves.includes(form.keyCurveName)) {
+    return `Curve must be ${keyOptionList.format(ecKeyCurves)} when Key Type is EC.`;
   }
 
   return '';

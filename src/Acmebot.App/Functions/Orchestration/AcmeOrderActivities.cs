@@ -7,6 +7,7 @@ using Acmebot.App.Acme;
 using Acmebot.App.Extensions;
 using Acmebot.App.Models;
 using Acmebot.App.Options;
+using Acmebot.App.Services;
 
 using Azure.Security.KeyVault.Certificates;
 
@@ -19,6 +20,7 @@ namespace Acmebot.App.Functions.Orchestration;
 public partial class AcmeOrderActivities(
     AcmeClientFactory acmeClientFactory,
     CertificateClient certificateClient,
+    KeyVaultRenewalClient renewalClient,
     IOptions<AcmebotOptions> options,
     ILogger<AcmeOrderActivities> logger)
 {
@@ -115,42 +117,50 @@ public partial class AcmeOrderActivities(
     }
 
     [Function(nameof(FinalizeOrder))]
-    public async Task<OrderDetails> FinalizeOrder([ActivityTrigger] (CertificatePolicyItem, OrderDetails) input)
+    public async Task<OrderDetails> FinalizeOrder([ActivityTrigger] (CertificatePolicyItem, OrderDetails) input, CancellationToken cancellationToken)
     {
         var (certificatePolicyItem, orderDetails) = input;
 
-        await EnsureCertificateCanBeWrittenAsync(certificatePolicyItem);
+        var csr = await StartCertificateOperationAsync(certificatePolicyItem, cancellationToken);
 
-        byte[] csr;
-
-        try
-        {
-            var certificatePolicy = certificatePolicyItem.ToCertificatePolicy();
-            var tags = certificatePolicyItem.ToCertificateTags(_options.Endpoint);
-
-            var certificateOperation = await certificateClient.StartCreateCertificateAsync(
-                certificatePolicyItem.CertificateName,
-                certificatePolicy,
-                tags: tags,
-                preserveCertificateOrder: true);
-
-            csr = certificateOperation.Properties.Csr;
-        }
-        catch (Azure.RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.Conflict)
-        {
-            var certificateOperation = await certificateClient.GetCertificateOperationAsync(certificatePolicyItem.CertificateName);
-
-            csr = certificateOperation.Properties.Csr;
-        }
-
-        var acmeContext = await acmeClientFactory.CreateClientAsync();
+        var acmeContext = await acmeClientFactory.CreateClientAsync(cancellationToken);
 
         return OrderDetails.FromResult(
             await acmeContext.Client.FinalizeOrderAsync(
                 acmeContext.Account,
                 orderDetails.Payload.Finalize ?? throw new InvalidOperationException("The ACME order did not include a finalize URL."),
-                csr),
+                csr, cancellationToken),
             orderDetails.OrderUrl);
+    }
+
+    private async Task<byte[]> StartCertificateOperationAsync(CertificatePolicyItem certificatePolicyItem, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await EnsureCertificateCanBeWrittenAsync(certificatePolicyItem, cancellationToken);
+        var tags = certificatePolicyItem.ToCertificateTags(_options.Endpoint);
+
+        try
+        {
+            if (certificatePolicyItem.IsRenewal)
+            {
+                return await renewalClient.StartRenewalAsync(certificatePolicyItem.CertificateName, tags, cancellationToken);
+            }
+
+            var certificateOperation = await certificateClient.StartCreateCertificateAsync(
+                certificatePolicyItem.CertificateName,
+                certificatePolicyItem.ToCertificatePolicy(),
+                tags: tags,
+                preserveCertificateOrder: true,
+                cancellationToken: cancellationToken);
+
+            return certificateOperation.Properties.Csr;
+        }
+        catch (Azure.RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.Conflict)
+        {
+            var certificateOperation = await certificateClient.GetCertificateOperationAsync(certificatePolicyItem.CertificateName, cancellationToken);
+
+            return certificateOperation.Properties.Csr;
+        }
     }
 
     [Function(nameof(CheckIsValid))]
@@ -205,7 +215,7 @@ public partial class AcmeOrderActivities(
     // Ownership is checked when the operation is accepted, but the workflow can wait for minutes before it
     // writes to Key Vault. Recheck right before writing so an unmanaged certificate imported in the meantime
     // is only replaced when the caller explicitly opted in.
-    private async Task EnsureCertificateCanBeWrittenAsync(CertificatePolicyItem certificatePolicyItem)
+    private async Task EnsureCertificateCanBeWrittenAsync(CertificatePolicyItem certificatePolicyItem, CancellationToken cancellationToken)
     {
         if (certificatePolicyItem.ReplaceExisting)
         {
@@ -216,9 +226,9 @@ public partial class AcmeOrderActivities(
 
         try
         {
-            certificate = await certificateClient.GetCertificateAsync(certificatePolicyItem.CertificateName);
+            certificate = await certificateClient.GetCertificateAsync(certificatePolicyItem.CertificateName, cancellationToken);
         }
-        catch (Azure.RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.NotFound)
+        catch (Azure.RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.NotFound && !certificatePolicyItem.IsRenewal)
         {
             return;
         }

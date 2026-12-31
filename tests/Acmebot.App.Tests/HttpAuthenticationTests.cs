@@ -18,6 +18,7 @@ public sealed class HttpAuthenticationTests
     [InlineData(nameof(AddCertificate))]
     [InlineData(nameof(RenewCertificate))]
     [InlineData(nameof(RevokeCertificate))]
+    [InlineData(nameof(UpdateCertificatePolicy))]
     public async Task HttpFunctions_WhenAuthenticatedWithoutRequiredRole_ReturnForbidden(string functionName)
     {
         using var authentication = new AppServiceAuthenticationScope("true");
@@ -36,6 +37,7 @@ public sealed class HttpAuthenticationTests
             nameof(AddCertificate) => await new AddCertificate(accessor, roles, null!, null!).HttpStart(context.Request, null!, null!),
             nameof(RenewCertificate) => await new RenewCertificate(accessor, roles, null!, null!).HttpStart(context.Request, "certificate", null!),
             nameof(RevokeCertificate) => await new RevokeCertificate(accessor, roles, null!, null!, null!).HttpStart(context.Request, "certificate"),
+            nameof(UpdateCertificatePolicy) => await new UpdateCertificatePolicy(accessor, roles, null!).HttpStart(context.Request, "certificate", null!),
             _ => throw new ArgumentOutOfRangeException(nameof(functionName))
         };
 
@@ -44,7 +46,7 @@ public sealed class HttpAuthenticationTests
 
     public static IEnumerable<object?[]> RejectedRequests()
     {
-        string[] functions = [nameof(AddCertificate), nameof(GetAccount), nameof(GetCertificateRenewals), nameof(GetCertificates), nameof(GetConfiguration), nameof(GetDnsZones), nameof(GetOperation), nameof(RenewCertificate), nameof(RevokeCertificate), nameof(StaticPage)];
+        string[] functions = [nameof(AddCertificate), nameof(GetAccount), nameof(GetCertificateRenewals), nameof(GetCertificates), nameof(GetConfiguration), nameof(GetDnsZones), nameof(GetOperation), nameof(RenewCertificate), nameof(RevokeCertificate), nameof(StaticPage), nameof(UpdateCertificatePolicy)];
 
         foreach (var function in functions)
         {
@@ -90,6 +92,7 @@ public sealed class HttpAuthenticationTests
             nameof(RenewCertificate) => await new RenewCertificate(accessor, null!, null!, null!).HttpStart(context.Request, "certificate", null!),
             nameof(RevokeCertificate) => await new RevokeCertificate(accessor, null!, null!, null!, null!).HttpStart(context.Request, "certificate"),
             nameof(StaticPage) => new StaticPage(accessor).Serve(context.Request),
+            nameof(UpdateCertificatePolicy) => await new UpdateCertificatePolicy(accessor, null!, null!).HttpStart(context.Request, "certificate", null!),
             _ => throw new ArgumentOutOfRangeException(nameof(functionName))
         };
 

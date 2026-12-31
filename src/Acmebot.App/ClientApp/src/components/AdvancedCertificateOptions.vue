@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Plus, Trash2 } from 'lucide-vue-next';
 
-import type { KeyCurveName, KeyType } from '@/api/types';
+import { ecKeyCurves, keyTypes, rsaKeySizes, type KeyCurveName, type KeyType } from '@/api/types';
 
 interface CertificateTagInput {
   id: number;
@@ -116,8 +116,11 @@ function updateReuseKey(event: Event): void {
         :value="keyType"
         @change="updateKeyType"
       >
-        <option value="RSA">RSA</option>
-        <option value="EC">EC</option>
+        <option
+          v-for="type in keyTypes"
+          :key="type"
+          :value="type"
+        >{{ type }}</option>
       </select>
       <span
         v-if="keyOptionError"
@@ -134,9 +137,11 @@ function updateReuseKey(event: Event): void {
         :value="keySize"
         @change="updateKeySize"
       >
-        <option :value="2048">2048</option>
-        <option :value="3072">3072</option>
-        <option :value="4096">4096</option>
+        <option
+          v-for="size in rsaKeySizes"
+          :key="size"
+          :value="size"
+        >{{ size }}</option>
       </select>
     </label>
 
@@ -149,10 +154,11 @@ function updateReuseKey(event: Event): void {
         :value="keyCurveName"
         @change="updateKeyCurveName"
       >
-        <option value="P-256">P-256</option>
-        <option value="P-384">P-384</option>
-        <option value="P-521">P-521</option>
-        <option value="P-256K">P-256K</option>
+        <option
+          v-for="curve in ecKeyCurves"
+          :key="curve"
+          :value="curve"
+        >{{ curve }}</option>
       </select>
     </label>
 

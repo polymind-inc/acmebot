@@ -2,17 +2,16 @@
 import { nextTick, ref, shallowRef } from 'vue';
 import { KeyRound, Pencil } from 'lucide-vue-next';
 
-import type { CertificateItem, CertificateKeyPolicy, KeyCurveName } from '@/api/types';
+import { ecKeyCurves, rsaKeySizes, type CertificateItem, type CertificateKeyPolicy } from '@/api/types';
 import { canEditKeyPolicy, formatKeyPolicy, matchesKeyPolicy } from '@/utils/certificates';
 
 const props = defineProps<{ certificate: CertificateItem; busy: boolean }>();
 const emit = defineEmits<{ save: [policy: CertificateKeyPolicy] }>();
 
 const hsm = props.certificate.keyType?.endsWith('-HSM');
-const curves: KeyCurveName[] = ['P-256', 'P-384', 'P-521', 'P-256K'];
 const options = [
-  ...[2048, 3072, 4096].map<CertificateKeyPolicy>((keySize) => ({ keyType: hsm ? 'RSA-HSM' : 'RSA', keySize })),
-  ...curves.map<CertificateKeyPolicy>((keyCurveName) => ({ keyType: hsm ? 'EC-HSM' : 'EC', keyCurveName })),
+  ...rsaKeySizes.map<CertificateKeyPolicy>((keySize) => ({ keyType: hsm ? 'RSA-HSM' : 'RSA', keySize })),
+  ...ecKeyCurves.map<CertificateKeyPolicy>((keyCurveName) => ({ keyType: hsm ? 'EC-HSM' : 'EC', keyCurveName })),
 ];
 const current = options.find((option) => matchesKeyPolicy(props.certificate, option));
 const selected = shallowRef(current);

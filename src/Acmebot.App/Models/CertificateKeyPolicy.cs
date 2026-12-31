@@ -16,6 +16,14 @@ public sealed class CertificateKeyPolicy : IValidatableObject
     [JsonPropertyName("keyCurveName")]
     public string? KeyCurveName { get; set; }
 
+    internal int? CurveSize => KeyCurveName switch
+    {
+        "P-256" or "P-256K" => 256,
+        "P-384" => 384,
+        "P-521" => 521,
+        _ => null
+    };
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (KeyType is "RSA" or "RSA-HSM")
@@ -25,7 +33,7 @@ public sealed class CertificateKeyPolicy : IValidatableObject
                 yield return new ValidationResult("RSA requires a key size of 2048, 3072, or 4096 and no curve.", [nameof(KeySize)]);
             }
         }
-        else if (KeyCurveName is not ("P-256" or "P-384" or "P-521" or "P-256K") || KeySize is not null)
+        else if (CurveSize is null || KeySize is not null)
         {
             yield return new ValidationResult("EC requires a curve of P-256, P-384, P-521, or P-256K and no key size.", [nameof(KeyCurveName)]);
         }

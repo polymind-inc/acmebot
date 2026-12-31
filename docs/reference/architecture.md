@@ -61,7 +61,7 @@ The scheduler handles failures independently for each certificate. See [Renewal 
 
 ## State Storage
 
-Acmebot keeps ACME account state in one of two locations, depending on the environment:
+Each Acmebot instance uses one ACME account. Acmebot uses the configured ACME endpoint host to locate account state and check certificate ownership.
 
 | Environment | Store |
 | --- | --- |

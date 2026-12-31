@@ -12,8 +12,11 @@ using Acmebot.App.Extensions;
 using Acmebot.App.Functions.Orchestration;
 using Acmebot.App.Models;
 using Acmebot.App.Options;
+using Acmebot.App.Services;
 
 using Azure;
+using Azure.Core;
+using Azure.Core.Pipeline;
 using Azure.Security.KeyVault.Certificates;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,6 +27,82 @@ namespace Acmebot.App.Tests;
 
 public sealed class CertificateMergeTests
 {
+    [Theory]
+    [InlineData("http://test.vault.azure.net/")]
+    [InlineData("https://test.vault.azure.net.example.org/")]
+    public void RenewalClient_RejectsUntrustedVaultEndpoints(string endpoint)
+    {
+        Assert.Throws<ArgumentException>("vaultUri", () =>
+            new KeyVaultRenewalClient(new Uri(endpoint), new VaultCredential("vault.azure.net"), new CertificateClientOptions()));
+    }
+
+    [Theory]
+    [InlineData("vault.azure.net", false)]
+    [InlineData("vault.azure.net", true)]
+    [InlineData("vault.azure.cn", false)]
+    [InlineData("vault.usgovcloudapi.net", false)]
+    public async Task FinalizeOrder_RenewalOmitsPolicyAndSubmitsKeyVaultCsr(string suffix, bool conflict)
+    {
+        byte[] csr = [0xfb, 0xff, 0x10, 0x11];
+        var certificate = CertificateTestSupport.CreateCertificate(CertificateState.Managed);
+        var snapshot = certificate.ToCertificatePolicyItem();
+        snapshot.Tags = new Dictionary<string, string> { ["owner"] = "platform" };
+        certificate.Policy.KeyType = CertificateKeyType.Ec;
+        certificate.Policy.KeyCurveName = "P-384";
+        certificate.Policy.KeySize = 384;
+        var vault = new PendingCertificateClient(certificate, csr);
+        using var handler = new RenewalHandler(csr, conflict);
+        using var http = new HttpClient(handler);
+        var renewal = new KeyVaultRenewalClient(new Uri($"https://test.{suffix}/"), new VaultCredential(suffix),
+            new CertificateClientOptions { Transport = new HttpClientTransport(http) });
+        using var acmeHttp = new HttpClient(new CertificateHandler("", csr));
+        var options = CertificateTestSupport.TestOptions;
+        using var factory = new AcmeClientFactory(options, new ExistingAccountStore(), () => new AcmeClient(acmeHttp, options.Value.Endpoint));
+        var activities = new AcmeOrderActivities(factory, vault, renewal, options, NullLogger<AcmeOrderActivities>.Instance);
+        var order = new OrderDetails
+        {
+            OrderUrl = new Uri("https://acme.example/order/1"),
+            Payload = new AcmeOrderResource { Status = AcmeOrderStatuses.Ready, Finalize = new Uri("https://acme.example/finalize/1") }
+        };
+
+        await activities.FinalizeOrder((snapshot, order), TestContext.Current.CancellationToken);
+
+        Assert.Equal(conflict ? 1 : 0, vault.ReusedOperationCount);
+        using var body = JsonDocument.Parse(handler.Body!);
+        Assert.Equal(["preserveCertOrder", "tags"], body.RootElement.EnumerateObject().Select(p => p.Name).Order());
+        Assert.True(body.RootElement.GetProperty("preserveCertOrder").GetBoolean());
+        var tags = body.RootElement.GetProperty("tags");
+        Assert.Equal("platform", tags.GetProperty("owner").GetString());
+        Assert.True(tags.TryGetProperty("Acmebot", out _));
+    }
+
+    private sealed class VaultCredential(string suffix) : TokenCredential
+    {
+        public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken)
+        {
+            Assert.Equal($"https://{suffix}/.default", Assert.Single(requestContext.Scopes));
+            return new(new AccessToken("test", DateTimeOffset.UtcNow.AddHours(1)));
+        }
+    }
+
+    private sealed class RenewalHandler(byte[] csr, bool conflict) : HttpMessageHandler
+    {
+        public string? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("/certificates/example-com/create?api-version=2026-04-01", request.RequestUri!.PathAndQuery);
+            Assert.Equal("Bearer test", request.Headers.Authorization?.ToString());
+            Body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return conflict
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.Conflict) { Content = new StringContent("{}") }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.Accepted) { Content = JsonContent.Create(new { csr }) };
+        }
+    }
+
     [Theory]
     [InlineData(false, false, "Azure DNS", null, "Azure DNS", null, 6, "shortlived")]
     [InlineData(false, false, "Azure DNS", null, "Azure DNS", null, 6, null)]
@@ -75,7 +154,7 @@ public sealed class CertificateMergeTests
             VaultBaseUrl = "https://vault.example/"
         });
         using var factory = new AcmeClientFactory(options, new ExistingAccountStore(), () => new AcmeClient(httpClient, endpoint));
-        var activities = new AcmeOrderActivities(factory, vaultClient, options, NullLogger<AcmeOrderActivities>.Instance);
+        var activities = new AcmeOrderActivities(factory, vaultClient, null!, options, NullLogger<AcmeOrderActivities>.Instance);
         policy.UsePrevalidatedAuthorization = requestedMode ?? savedMode;
         policy.DnsProviderName = requestedProvider;
         policy.DnsAlias = requestedAlias;
@@ -86,7 +165,7 @@ public sealed class CertificateMergeTests
             Payload = new AcmeOrderResource { Status = AcmeOrderStatuses.Ready, Finalize = new Uri("https://acme.example/finalize/1") }
         };
 
-        var finalized = await activities.FinalizeOrder((policy, order));
+        var finalized = await activities.FinalizeOrder((policy, order), TestContext.Current.CancellationToken);
         var jsonOptions = new JsonSerializerOptions { IncludeFields = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
         var inputJson = inputVersion switch
         {

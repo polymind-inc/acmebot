@@ -1,15 +1,11 @@
-﻿using Acmebot.App.Extensions;
-using Acmebot.App.Models;
-using Acmebot.App.Options;
+﻿using Acmebot.App.Models;
 using Acmebot.App.Services;
 
-using Azure;
 using Azure.Functions.Worker.Extensions.HttpApi;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
-using Microsoft.Extensions.Options;
 
 using FromBodyAttribute = Microsoft.Azure.Functions.Worker.Http.FromBodyAttribute;
 
@@ -18,8 +14,7 @@ namespace Acmebot.App.Functions.Http;
 public class UpdateCertificatePolicy(
     IHttpContextAccessor httpContextAccessor,
     AppRoleService appRoleService,
-    CertificateOperationService certificateOperationService,
-    IOptions<AcmebotOptions> options) : HttpFunctionBase(httpContextAccessor)
+    CertificateOperationService certificateOperationService) : HttpFunctionBase(httpContextAccessor)
 {
     [Function($"{nameof(UpdateCertificatePolicy)}_{nameof(HttpStart)}")]
     public async Task<IActionResult> HttpStart(
@@ -42,40 +37,24 @@ public class UpdateCertificatePolicy(
             return ValidationProblem(ModelState);
         }
 
-        var cancellationToken = req.HttpContext.RequestAborted;
-        var certificate = await certificateOperationService.FindCertificateAsync(certificateName, cancellationToken);
+        var result = await certificateOperationService.UpdateCertificatePolicyAsync(certificateName, policy, req.HttpContext.RequestAborted);
 
-        if (certificate is null)
+        return result switch
         {
-            return Problem($"The certificate '{certificateName}' was not found.", statusCode: StatusCodes.Status404NotFound);
-        }
-
-        if (!certificate.Properties.IsIssuedByAcmebot() || !certificate.Properties.IsSameEndpoint(options.Value.Endpoint))
-        {
-            return Problem($"The certificate '{certificateName}' is not managed by this Acmebot endpoint.", statusCode: StatusCodes.Status409Conflict);
-        }
-
-        if (certificate.Policy.ReuseKey == true)
-        {
-            return Problem($"The key policy for '{certificateName}' cannot be changed while key reuse is enabled.", statusCode: StatusCodes.Status409Conflict);
-        }
-
-        var isHsm = certificate.Policy.KeyType?.ToString().EndsWith("-HSM", StringComparison.Ordinal) == true;
-
-        if (isHsm != policy.KeyType.EndsWith("-HSM", StringComparison.Ordinal))
-        {
-            return Problem("Changing the key's HSM protection is not supported.", statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        try
-        {
-            await certificateOperationService.UpdateCertificatePolicyAsync(certificate, policy, cancellationToken);
-        }
-        catch (RequestFailedException ex) when (ex.Status is 400 or 409)
-        {
-            return Problem("Key Vault rejected the policy. Check the key settings and any pending certificate operation.", statusCode: ex.Status);
-        }
-
-        return Ok();
+            PolicyUpdateResult.Updated => Ok(),
+            PolicyUpdateResult.NotFound => Problem($"The certificate '{certificateName}' was not found.", statusCode: StatusCodes.Status404NotFound),
+            PolicyUpdateResult.Unmanaged => ConflictProblem($"The certificate '{certificateName}' is not managed by this Acmebot endpoint."),
+            PolicyUpdateResult.KeyReuseEnabled => ConflictProblem($"The key policy for '{certificateName}' cannot be changed while key reuse is enabled."),
+            PolicyUpdateResult.HsmMismatch => Problem("Changing the key's HSM protection is not supported.", statusCode: StatusCodes.Status400BadRequest),
+            PolicyUpdateResult.Pending => ConflictProblem($"Inspect the pending operation for '{certificateName}' in Key Vault. Wait for active work to finish. Delete an abandoned operation only after confirming that no issuance or renewal is running, then retry."),
+            PolicyUpdateResult.KeyReuseChanged => ConflictProblem("Key reuse was enabled during the update. Check the saved policy in Key Vault."),
+            PolicyUpdateResult.InvalidPolicy => Problem(VaultRejection, statusCode: StatusCodes.Status400BadRequest),
+            PolicyUpdateResult.Conflict => ConflictProblem(VaultRejection),
+            _ => throw new InvalidOperationException($"Unexpected policy update result: {result}.")
+        };
     }
+
+    private const string VaultRejection = "Key Vault rejected the policy. Check the key settings and any pending certificate operation.";
+
+    private IActionResult ConflictProblem(string detail) => Problem(detail, statusCode: StatusCodes.Status409Conflict);
 }

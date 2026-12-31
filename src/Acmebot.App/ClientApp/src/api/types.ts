@@ -2,8 +2,11 @@ export type CertificateKeyPolicy =
   | { keyType: 'RSA' | 'RSA-HSM'; keySize: number; keyCurveName?: never } |
   { keyType: 'EC' | 'EC-HSM'; keyCurveName: KeyCurveName; keySize?: never };
 
-export type KeyType = 'RSA' | 'EC';
-export type KeyCurveName = 'P-256' | 'P-384' | 'P-521' | 'P-256K';
+export const keyTypes = ['RSA', 'EC'] as const;
+export const rsaKeySizes: readonly number[] = [2048, 3072, 4096];
+export const ecKeyCurves = ['P-256', 'P-384', 'P-521', 'P-256K'] as const;
+export type KeyType = typeof keyTypes[number];
+export type KeyCurveName = typeof ecKeyCurves[number];
 export type CertificateCategory = 'managed' | 'other-ca' | 'unmanaged';
 export type CertificateStatusKind = 'valid' | 'warning' | 'expired' | 'disabled';
 
