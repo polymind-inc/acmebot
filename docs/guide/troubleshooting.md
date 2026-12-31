@@ -142,6 +142,12 @@ If it remains pending longer than expected:
 - Check whether the selected provider has a long propagation delay.
 - Poll the operation URL again before starting another operation for the same certificate.
 
+## Pending Key Vault Operation Blocks a Policy Update
+
+Check the certificate operation in Key Vault and the operation status in Acmebot. If issuance or renewal is still running, wait for it to finish and retry the policy update.
+
+If issuance failed and left a pending request, confirm that no issuance or renewal is running for the certificate. Delete **only the abandoned pending operation** in Key Vault. Keep the certificate and its versions, then retry the update.
+
 ## Certificate Issued But Endpoint Still Uses the Old Certificate
 
 If Key Vault has the new certificate version, ACME issuance succeeded. Continue troubleshooting the consuming Azure service:

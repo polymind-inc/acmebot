@@ -108,13 +108,11 @@ Custom tags are written to the Key Vault certificate. The `Acmebot` tag is reser
 
 ## Change the Key for Future Renewals
 
-Open a certificate managed by the current ACME endpoint and select the pencil icon beside **Key policy**. Choose a key type and size or curve, then select **Save**. Check that the CA and consuming services support the new key. HSM-backed certificates keep their HSM protection.
+Open a managed certificate and select the pencil icon beside **Key policy**. Choose a key type and size or curve, then select **Save**.
 
-When **Key reuse** is **Enabled**, the key policy is read-only. Saving a key policy leaves the reuse setting, current certificate version, and renewal schedule unchanged. The dashboard shows the saved policy, which can differ from the key in the active certificate. Manual and automatic renewals use the latest key settings when requesting a new key under the same certificate name.
+The new policy applies to the next manual or automatic renewal. Saving leaves the current certificate and renewal schedule unchanged.
 
-If Key Vault reports a pending operation, inspect the certificate's operation in Key Vault and check Acmebot's operation status. Wait for active work to finish. A failed issuance can leave an abandoned request. Confirm that no issuance or renewal is running before deleting **only the abandoned pending operation** in Key Vault. Keep the certificate and its versions, then save again.
-
-Manage each certificate from one Function App. Avoid editing the same policy directly in Key Vault at the same time. If a renewal was running during an Acmebot upgrade, check the saved policy after it completes and reapply your changes if the old settings returned.
+The key policy is read-only when **Key reuse** is enabled. HSM-backed certificates retain their HSM protection.
 
 ## Renew a Certificate
 

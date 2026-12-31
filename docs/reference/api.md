@@ -274,13 +274,9 @@ Accept: application/json
 
 For `RSA` or `RSA-HSM`, send only `keyType` and `keySize` (2048, 3072, or 4096). For `EC` or `EC-HSM`, send only `keyType` and `keyCurveName` (P-256, P-384, P-521, or P-256K). Keep the existing HSM protection. CA support varies.
 
-Returns `200 OK` after saving the Key Vault policy. Acmebot derives the EC key size from the curve and updates only the key settings. The request leaves key reuse unchanged and starts no issuance. The key fields in the certificate list reflect the saved policy. Key Vault uses its stored policy when creating a new CSR for renewal.
+Returns `200 OK` after saving the key policy for future renewals. The certificate list shows the saved policy. The current certificate and key reuse setting remain unchanged.
 
-Invalid settings return `400` and missing certificates return `404`. Acmebot returns `409` when key reuse is enabled, a Key Vault certificate operation is pending, or the certificate belongs to another issuer or ACME endpoint host.
-
-For a pending operation, inspect its status in Key Vault. Retry after active work finishes. If issuance failed after creating the CSR, confirm that no issuance or renewal is running before deleting only the abandoned pending operation and retrying. Keep the certificate and its versions.
-
-Avoid editing the policy directly in Key Vault during an update. If another writer enables key reuse during the update, Acmebot can return `409` even though Key Vault may have applied the key fields. Check the current policy before retrying. A renewal started before upgrading Acmebot can still restore its old settings. Check the policy after that renewal finishes and save again if needed.
+Invalid settings return `400` and missing certificates return `404`. Acmebot returns `409` when key reuse is enabled, a [Key Vault operation is pending](../guide/troubleshooting#pending-key-vault-operation-blocks-a-policy-update), or the certificate belongs to another issuer or ACME endpoint host. After a `409`, check the saved policy before retrying.
 
 ## Manual Renewal
 
