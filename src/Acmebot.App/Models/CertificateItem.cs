@@ -28,6 +28,9 @@ public class CertificateItem
     [JsonPropertyName("x509Thumbprint")]
     public string? X509Thumbprint { get; set; }
 
+    [JsonPropertyName("activeKey")]
+    public CertificatePublicKey? ActiveKey { get; set; }
+
     [JsonPropertyName("keyType")]
     public string? KeyType { get; set; }
 

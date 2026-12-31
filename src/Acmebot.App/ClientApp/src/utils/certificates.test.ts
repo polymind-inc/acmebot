@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { CertificateItem } from '@/api/types';
-import { canEditKeyPolicy, defaultKeyOptions, formatKeyPolicy, getCertificateStatus, getIssueKeyPolicy, getPrimaryZone, matchesKeyPolicy } from './certificates';
+import { canEditKeyPolicy, defaultKeyOptions, formatActiveKey, formatKeyNote, formatKeyPolicy, getCertificateStatus, getIssueKeyPolicy, getPrimaryZone, hasKeyChange, matchesKeyPolicy } from './certificates';
 
 it('defaults to RSA 2048 and uses P-384 when switching to EC unless a curve is selected', () => {
   expect(getIssueKeyPolicy(defaultKeyOptions)).toStrictEqual({ keyType: 'RSA', keySize: 2048 });
@@ -21,6 +21,29 @@ const certificate: CertificateItem = {
   isIssuedByAcmebot: true,
   isSameEndpoint: true,
 };
+
+it('compares the issued key with the policy without inferring HSM protection from X.509', () => {
+  const activeKey = { keyType: 'EC', keySize: 256, keyCurveName: 'P-256' };
+  const current = { ...certificate, activeKey, keyType: 'EC-HSM', keyCurveName: 'P-256' };
+  expect(formatActiveKey(current)).toBe('EC P-256');
+  expect(hasKeyChange(current)).toBe(false);
+  expect(hasKeyChange({ ...current, keyCurveName: 'P-256K' })).toBe(true);
+  expect(hasKeyChange({ ...current, keyCurveName: 'P-384' })).toBe(true);
+  expect(hasKeyChange({ ...current, keyType: 'RSA', keySize: 2048 })).toBe(true);
+  const rsa = { ...certificate, activeKey: { keyType: 'RSA', keySize: 2048 }, keyType: 'RSA-HSM', keySize: 2048 };
+  expect(hasKeyChange(rsa)).toBe(false);
+  expect(hasKeyChange({ ...rsa, keySize: 4096 })).toBe(true);
+  expect(formatActiveKey({ ...rsa, activeKey: undefined })).toBe('Unknown');
+  expect(hasKeyChange({ ...rsa, activeKey: null })).toBe(false);
+});
+
+it('shows the next key only until the issued certificate matches the policy', () => {
+  const pending = { ...certificate, activeKey: { keyType: 'EC', keySize: 256, keyCurveName: 'P-256' }, keyType: 'EC', keyCurveName: 'P-384' };
+  expect(formatKeyNote(pending)).toBe('Next renewal: EC P-384');
+  expect(formatKeyNote({ ...pending, activeKey: { keyType: 'EC', keySize: 384, keyCurveName: 'P-384' } })).toBe('');
+  expect(formatKeyNote({ ...pending, activeKey: null })).toBe('Policy: EC P-384');
+  expect(formatKeyNote({ ...pending, isIssuedByAcmebot: false })).toBe('Policy: EC P-384');
+});
 
 it('formats key policies with units for RSA and curve names for EC', () => {
   expect(formatKeyPolicy({ keyType: 'RSA', keySize: 2048 })).toBe('RSA 2048 bit');

@@ -118,6 +118,9 @@ public sealed class AcmebotApiClientTests
                 dnsProviderName = "Azure DNS",
                 createdOn = "2026-06-01T00:00:00+00:00",
                 expiresOn = "2026-09-01T00:00:00+00:00",
+                activeKey = new { keyType = "EC", keySize = 256, keyCurveName = "P-256" },
+                keyType = "EC-HSM",
+                keyCurveName = "P-384",
                 enabled = true,
                 isIssuedByAcmebot = true,
                 isSameEndpoint = true
@@ -128,6 +131,8 @@ public sealed class AcmebotApiClientTests
 
         var certificate = Assert.Single(certificates);
         Assert.Equal("example", certificate.Name);
+        Assert.Equal(new CertificatePublicKey("EC", 256, "P-256"), certificate.ActiveKey);
+        Assert.Equal("P-384", certificate.KeyCurveName);
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Get, request.Method);

@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+﻿using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 
 using Acmebot.App.Extensions;
 using Acmebot.App.Models;
@@ -12,6 +14,71 @@ namespace Acmebot.App.Tests;
 public sealed class CertificateExtensionsTests
 {
     private static readonly Uri s_endpoint = new("https://acme-v02.api.letsencrypt.org/directory");
+
+    [Fact]
+    public void ToCertificateItem_RsaKeySizeComesFromCertificateAfterPolicyChange()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=example.com", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var issued = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        var certificate = CreateCertificate(new Dictionary<string, string>(), issued.RawData);
+
+        certificate.Policy.KeySize = 4096;
+        var item = certificate.ToCertificateItem();
+
+        Assert.Equal(new CertificatePublicKey("RSA", 2048, null), item.ActiveKey);
+        Assert.Equal(4096, item.KeySize);
+        Assert.Equal(4096, certificate.ToCertificatePolicyItem().KeySize);
+    }
+
+    [Fact]
+    public void ToCertificateItem_EcKeyChangesOnlyWhenRenewedCertificateIsLoaded()
+    {
+        var certificate = CreateCertificate(new Dictionary<string, string>(), CreateEcCertificate(ECCurve.NamedCurves.nistP256));
+        certificate.Policy.KeyType = CertificateKeyType.Ec;
+        certificate.Policy.KeyCurveName = "P-256";
+        certificate.Policy.KeySize = 256;
+        var before = certificate.ToCertificateItem();
+
+        certificate.Policy.KeySize = 384;
+        certificate.Policy.KeyCurveName = "P-384";
+        var pending = certificate.ToCertificateItem();
+
+        Assert.Equal(new CertificatePublicKey("EC", 256, "P-256"), before.ActiveKey);
+        Assert.Equal(before.ActiveKey, pending.ActiveKey);
+        Assert.Equal("P-384", pending.KeyCurveName);
+        Assert.Equal("P-384", certificate.ToCertificatePolicyItem().KeyCurveName);
+
+        var renewed = CertificateModelFactory.KeyVaultCertificateWithPolicy(certificate.Properties, null, null,
+            CreateEcCertificate(ECCurve.NamedCurves.nistP384), certificate.Policy);
+        Assert.Equal(new CertificatePublicKey("EC", 384, "P-384"), renewed.ToCertificateItem().ActiveKey);
+    }
+
+    [Fact]
+    public void ToCertificateItem_EcKeyIsIndependentOfRsaPolicy()
+    {
+        var certificate = CreateCertificate(new Dictionary<string, string>(), CreateEcCertificate(ECCurve.NamedCurves.nistP521));
+        var item = certificate.ToCertificateItem();
+
+        Assert.Equal(new CertificatePublicKey("EC", 521, "P-521"), item.ActiveKey);
+        Assert.Equal("RSA", item.KeyType);
+        Assert.Equal(2048, item.KeySize);
+    }
+
+    [Fact]
+    public void ToCertificateItem_WithMissingOrInvalidCertificate_DoesNotSubstitutePolicy()
+    {
+        Assert.Null(CreateCertificate(new Dictionary<string, string>()).ToCertificateItem().ActiveKey);
+        Assert.Null(CreateCertificate(new Dictionary<string, string>(), [1, 2, 3]).ToCertificateItem().ActiveKey);
+    }
+
+    private static byte[] CreateEcCertificate(ECCurve curve)
+    {
+        using var key = ECDsa.Create(curve);
+        var request = new CertificateRequest("CN=example.com", key, HashAlgorithmName.SHA256);
+        using var issued = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        return issued.RawData;
+    }
 
     [Theory]
     [InlineData(false)]
@@ -263,7 +330,7 @@ public sealed class CertificateExtensionsTests
         };
     }
 
-    private static KeyVaultCertificateWithPolicy CreateCertificate(IDictionary<string, string> tags)
+    private static KeyVaultCertificateWithPolicy CreateCertificate(IDictionary<string, string> tags, byte[]? cer = null)
     {
         var subjectAlternativeNames = new SubjectAlternativeNames();
         subjectAlternativeNames.DnsNames.Add("example.com");
@@ -288,7 +355,7 @@ public sealed class CertificateExtensionsTests
             properties,
             new Uri("https://vault.example/keys/example-com/version"),
             new Uri("https://vault.example/secrets/example-com/version"),
-            [],
+            cer ?? [],
             policy);
     }
 

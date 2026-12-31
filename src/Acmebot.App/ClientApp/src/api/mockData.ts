@@ -56,7 +56,14 @@ function dateBefore(days: number): string {
   return new Date(Date.now() - days * day).toISOString();
 }
 
-let mockCertificates: CertificateItem[] = [
+function mockActiveKey({ keyType, keySize, keyCurveName }: Pick<CertificateItem, 'keyType' | 'keySize' | 'keyCurveName'>): CertificateItem['activeKey'] {
+  if (keyType === 'EC' || keyType === 'EC-HSM') {
+    return keyCurveName ? { keyType: 'EC', keySize: Number.parseInt(keyCurveName.slice(2), 10), keyCurveName } : null;
+  }
+  return keySize ? { keyType: 'RSA', keySize } : null;
+}
+
+const initialCertificates: CertificateItem[] = [
   {
     id: 'https://mock.vault/certificates/www-example-com',
     name: 'www-example-com',
@@ -136,7 +143,8 @@ let mockCertificates: CertificateItem[] = [
     expiresOn: dateFromNow(1.5),
     x509Thumbprint: '35B9E8D3A20F42629D01C8D8CDAE0E31E2A0B90B',
     keyType: 'EC',
-    keyCurveName: 'P-256',
+    keyCurveName: 'P-384',
+    activeKey: { keyType: 'EC', keySize: 256, keyCurveName: 'P-256' },
     reuseKey: false,
     enabled: true,
     isIssuedByAcmebot: true,
@@ -197,6 +205,11 @@ let mockCertificates: CertificateItem[] = [
     dnsAlias: null,
   },
 ];
+
+let mockCertificates: CertificateItem[] = initialCertificates.map((certificate) => ({
+  ...certificate,
+  activeKey: certificate.activeKey ?? mockActiveKey(certificate),
+}));
 
 const mockDnsZoneGroups: DnsZoneGroup[] = [
   {
@@ -285,6 +298,7 @@ export async function mockIssueCertificate(policy: CertificatePolicyItem, replac
       createdOn: new Date().toISOString(),
       expiresOn: dateFromNow(90),
       x509Thumbprint: 'MOCKEDCERTIFICATEOPERATION0000000000000000',
+      activeKey: mockActiveKey(policy),
       keyType: policy.keyType,
       keySize: policy.keySize,
       keyCurveName: policy.keyCurveName,
@@ -317,6 +331,7 @@ export async function mockRenewCertificate(certificateName: string): Promise<voi
     certificate.name === certificateName
       ? {
           ...certificate,
+          activeKey: mockActiveKey(certificate),
           createdOn: new Date().toISOString(),
           expiresOn: dateFromNow(90),
           enabled: true,

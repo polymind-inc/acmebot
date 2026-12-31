@@ -64,6 +64,8 @@ internal sealed class CertificatePolicyItem
     public IDictionary<string, string>? Tags { get; set; }
 }
 
+internal sealed record CertificatePublicKey(string KeyType, int KeySize, string? KeyCurveName);
+
 internal sealed class CertificateItem
 {
     [JsonPropertyName("id")]
@@ -86,6 +88,9 @@ internal sealed class CertificateItem
 
     [JsonPropertyName("x509Thumbprint")]
     public string? X509Thumbprint { get; set; }
+
+    [JsonPropertyName("activeKey")]
+    public CertificatePublicKey? ActiveKey { get; set; }
 
     [JsonPropertyName("keyType")]
     public string? KeyType { get; set; }

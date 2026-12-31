@@ -194,8 +194,14 @@ Returns an array of certificate objects.
     "createdOn": "2026-05-01T00:00:00+00:00",
     "expiresOn": "2026-07-30T00:00:00+00:00",
     "x509Thumbprint": "ABCDEF...",
-    "keyType": "RSA",
-    "keySize": 2048,
+    "activeKey": {
+      "keyType": "EC",
+      "keySize": 256,
+      "keyCurveName": "P-256"
+    },
+    "keyType": "EC",
+    "keySize": 384,
+    "keyCurveName": "P-384",
     "reuseKey": false,
     "enabled": true,
     "isIssuedByAcmebot": true,
@@ -208,6 +214,10 @@ Returns an array of certificate objects.
   }
 ]
 ```
+
+`activeKey` describes the public key in the current X.509 certificate. It reports `RSA` or `EC`, the size in bits and, for EC, the named curve. The certificate does not identify HSM protection. If the certificate is unavailable, unreadable or uses an unsupported key, `activeKey` is null or absent.
+
+The top-level `keyType`, `keySize` and `keyCurveName` describe the Key Vault policy for future renewals, including HSM protection. In this example the active key is still P-256. The policy requests P-384 for the next renewal.
 
 ## List DNS Zones
 

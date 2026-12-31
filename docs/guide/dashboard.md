@@ -110,9 +110,11 @@ Custom tags are written to the Key Vault certificate. The `Acmebot` tag is reser
 
 ## Change the Key for Future Renewals
 
-Open a managed certificate and select the pencil icon beside **Key policy**. Choose a key type and size or curve, then select **Save**.
+Open a managed certificate and select the pencil icon beside **Key**. Choose a key type and size or curve, then select **Save**.
 
-The new policy applies to the next manual or automatic renewal. Saving leaves the current certificate and renewal schedule unchanged.
+The new policy applies to the next manual or automatic renewal. Saving leaves the current certificate and renewal schedule unchanged. The **Key** field in the list and details shows the current certificate's public key. After switching from P-256 to P-384, it shows **EC P-256** with **Next renewal: EC P-384** until renewal succeeds. It then shows only **EC P-384**.
+
+**Unknown** means the dashboard could not read the current key. **Policy** identifies the configured key when the current key is unknown or the policy cannot be edited. HSM protection comes from the policy.
 
 The key policy is read-only when **Key reuse** is enabled. HSM-backed certificates retain their HSM protection.
 

@@ -3,7 +3,7 @@ import { nextTick, ref, shallowRef } from 'vue';
 import { KeyRound, Pencil } from 'lucide-vue-next';
 
 import { ecKeyCurves, rsaKeySizes, type CertificateItem, type CertificateKeyPolicy } from '@/api/types';
-import { canEditKeyPolicy, formatKeyPolicy, matchesKeyPolicy } from '@/utils/certificates';
+import { canEditKeyPolicy, formatActiveKey, formatKeyNote, formatKeyPolicy, matchesKeyPolicy } from '@/utils/certificates';
 
 const props = defineProps<{ certificate: CertificateItem; busy: boolean }>();
 const emit = defineEmits<{ save: [policy: CertificateKeyPolicy] }>();
@@ -35,8 +35,9 @@ async function setEditing(value: boolean): Promise<void> {
     />
     <template v-if="!editing || !canEditKeyPolicy(certificate)">
       <div class="detail-item__body">
-        <span>Key policy</span>
-        <strong>{{ formatKeyPolicy(certificate) }}</strong>
+        <span>Key</span>
+        <strong>{{ formatActiveKey(certificate) }}</strong>
+        <span v-if="formatKeyNote(certificate)">{{ formatKeyNote(certificate) }}</span>
       </div>
       <button
         v-if="canEditKeyPolicy(certificate)"

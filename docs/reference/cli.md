@@ -148,7 +148,9 @@ Lists Key Vault certificates visible to Acmebot.
 acmebot certificate list
 ```
 
-Table output includes certificate name, expiration time, enabled state, DNS provider, and DNS names. JSON output returns the API certificate objects.
+Compare **Active key** (the issued certificate) with **Key policy** (the next renewal). Only the policy shows HSM protection. The table displays **Unknown** if active key information is unavailable, including on older servers.
+
+With `--json`, compare `activeKey` with the top-level `keyType`, `keySize` and `keyCurveName` fields. See [List Certificates](./api#list-certificates).
 
 ### `certificate issue`
 

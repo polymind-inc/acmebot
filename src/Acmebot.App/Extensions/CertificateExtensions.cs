@@ -42,6 +42,7 @@ internal static class CertificateExtensions
             CreatedOn = certificate.Properties.CreatedOn.GetValueOrDefault(DateTimeOffset.MinValue),
             ExpiresOn = certificate.Properties.ExpiresOn.GetValueOrDefault(DateTimeOffset.MaxValue),
             X509Thumbprint = Convert.ToHexString(certificate.Properties.X509Thumbprint),
+            ActiveKey = CertificatePublicKey.FromCertificate(certificate.Cer),
             KeyType = certificate.Policy.KeyType.GetValueOrDefault(CertificateKeyType.Rsa).ToString(),
             KeySize = certificate.Policy.KeySize,
             KeyCurveName = certificate.Policy.KeyCurveName?.ToString(),

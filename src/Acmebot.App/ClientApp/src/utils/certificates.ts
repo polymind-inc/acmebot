@@ -30,13 +30,39 @@ function keyParameter({ keyType, keySize, keyCurveName }: KeyPolicy) {
   return keyType === 'EC' || keyType === 'EC-HSM' ? keyCurveName : keySize;
 }
 
-export function formatKeyParameter(policy: KeyPolicy): string {
+function formatKeyParameter(policy: KeyPolicy): string {
   const value = keyParameter(policy);
   return typeof value === 'number' ? `${value} bit` : value ?? '';
 }
 
 export function formatKeyPolicy(policy: KeyPolicy): string {
   return [policy.keyType ?? '-', formatKeyParameter(policy)].filter(Boolean).join(' ');
+}
+
+export function formatActiveKey(certificate: CertificateItem): string {
+  return certificate.activeKey ? formatKeyPolicy(certificate.activeKey) : 'Unknown';
+}
+
+export function hasKeyChange(certificate: CertificateItem): boolean {
+  const { activeKey, keyType } = certificate;
+  if (!activeKey || !keyType) {
+    return false;
+  }
+
+  // HSM protection is a Key Vault property and is not encoded in the certificate.
+  return activeKey.keyType !== keyType.replace(/-HSM$/, '') ||
+    (keyParameter(certificate) != null && keyParameter(certificate) !== keyParameter(activeKey));
+}
+
+export function formatKeyNote(certificate: CertificateItem): string {
+  if (!certificate.keyType) {
+    return '';
+  }
+  if (!certificate.activeKey || hasKeyChange(certificate)) {
+    const label = certificate.activeKey && canEditKeyPolicy(certificate) ? 'Next renewal' : 'Policy';
+    return `${label}: ${formatKeyPolicy(certificate)}`;
+  }
+  return certificate.keyType.endsWith('-HSM') ? 'HSM policy' : '';
 }
 
 export function matchesKeyPolicy(policy: KeyPolicy, option: KeyPolicy): boolean {
