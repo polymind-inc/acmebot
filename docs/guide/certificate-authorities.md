@@ -18,7 +18,9 @@ Acmebot works with ACME v2 certificate authorities (CAs). Configure the ACME dir
 | SSL.com RSA | `https://acme.ssl.com/sslcom-dv-rsa` | Use when issuing RSA certificates through SSL.com. EAB credentials are required. See the [SSL.com ACME guide](https://www.ssl.com/guide/ssl-tls-certificate-issuance-and-revocation-with-acme/) for credential setup. |
 | ZeroSSL | `https://acme.zerossl.com/v2/DV90` | EAB credentials are required. See the [ZeroSSL ACME documentation](https://zerossl.com/documentation/acme) for credential setup. |
 
-You can also enter a custom ACME directory endpoint in the deployment form.
+You can also enter a custom ACME directory endpoint in the deployment form. Before registering a new account, verify that the CA accepts ECDSA P-384 (ES384) account signatures. This requirement applies even when you request RSA certificates. Existing accounts keep their current keys.
+
+If registration fails with `badSignatureAlgorithm` because the CA rejects ES384, set `Acmebot__Endpoint` to a directory that supports ES384. Acmebot saves the account key before registration and reuses it on retries. Do not delete the saved key to work around this error. Acmebot would generate another P-384 key.
 
 ## CSR Compatibility Limitations
 
