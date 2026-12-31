@@ -1,6 +1,7 @@
 ﻿using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 using Acmebot.Acme;
@@ -64,6 +65,31 @@ public sealed class AcmeClientFactoryTests
         Assert.Equal(first.Signer.GetThumbprint(), second.Signer.GetThumbprint());
     }
 
+    [Theory]
+    [InlineData("ES256")]
+    [InlineData("RS256")]
+    public async Task CreateClientAsync_WithPersistedKey_ReusesOriginalKey(string keyType)
+    {
+        using var state = new TestStateDirectory();
+        var store = new FileSystemAcmeStateStore(state.Path);
+        using AsymmetricAlgorithm key = keyType == "ES256" ? ECDsa.Create(ECCurve.NamedCurves.nistP256) : RSA.Create(2048);
+        var original = new AccountKey { KeyType = keyType, KeyExport = key.ExportPkcs8PrivateKeyPem() };
+        await store.SaveAsync(original, "account_key.json", TestContext.Current.CancellationToken);
+        using var signer = original.GenerateSigner();
+        using var handler = new AccountHandler();
+        using var httpClient = new HttpClient(handler);
+        using var factory = CreateFactory(store, httpClient);
+
+        var context = await factory.CreateClientAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(keyType, context.Signer.Algorithm);
+        Assert.Equal(signer.GetThumbprint(), context.Signer.GetThumbprint());
+        var persisted = await store.LoadAsync<AccountKey>("account_key.json", TestContext.Current.CancellationToken);
+        Assert.NotNull(persisted);
+        Assert.Equal(original.KeyType, persisted.KeyType);
+        Assert.True(original.KeyExport == persisted.KeyExport);
+    }
+
     [Fact]
     public async Task CreateClientAsync_WhenSavingAccountFails_RetryUsesPersistedKey()
     {
@@ -75,12 +101,17 @@ public sealed class AcmeClientFactoryTests
 
         await Assert.ThrowsAsync<IOException>(() => factory.CreateClientAsync(TestContext.Current.CancellationToken));
 
-        Assert.True(File.Exists(System.IO.Path.Combine(state.Path, "account_key.json")));
+        var persisted = await store.LoadAsync<AccountKey>("account_key.json", TestContext.Current.CancellationToken);
+        Assert.NotNull(persisted);
+        Assert.Equal("ES384", persisted.KeyType);
+        using var jwk = JsonDocument.Parse(Assert.Single(handler.RegistrationKeys));
+        Assert.Equal("P-384", jwk.RootElement.GetProperty("crv").GetString());
         Assert.False(File.Exists(System.IO.Path.Combine(state.Path, "account.json")));
 
         var context = await factory.CreateClientAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, handler.RegistrationCount);
+        Assert.Equal("ES384", context.Signer.Algorithm);
         Assert.Equal(handler.RegistrationKeys[0], handler.RegistrationKeys[1]);
         Assert.Equal(new Uri("https://acme.example/accounts/1"), context.Account.AccountUrl);
     }

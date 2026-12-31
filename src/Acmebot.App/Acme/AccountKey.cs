@@ -12,11 +12,11 @@ internal class AccountKey
 
     public static AccountKey CreateDefault()
     {
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
 
         return new AccountKey
         {
-            KeyType = "ES256",
+            KeyType = "ES384",
             KeyExport = ecdsa.ExportPkcs8PrivateKeyPem()
         };
     }
