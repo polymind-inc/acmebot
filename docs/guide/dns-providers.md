@@ -369,7 +369,7 @@ Acmebot__UnitedDomains__ApiKey=<api-key>
 
 Use [acme-dns](https://github.com/acme-dns/acme-dns) for CNAME-based DNS-01 delegation. Register with your acme-dns server first, then create a CNAME from `_acme-challenge.example.com` to the registration response's `fulldomain`. Acmebot does not register accounts or create these CNAME records.
 
-Configure each delegated domain with its own registration credentials. See [acme-dns settings](../reference/configuration#acme-dns) for each value.
+Use an HTTPS endpoint and configure each delegated domain with its own registration credentials. See [acme-dns settings](../reference/configuration#acme-dns) for each value.
 
 ```text
 Acmebot__AcmeDns__Endpoint=https://auth.example.net/

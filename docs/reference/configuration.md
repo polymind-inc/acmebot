@@ -176,11 +176,13 @@ Acmebot uses the Google Cloud DNS read/write OAuth scope and ignores private man
 
 ## Other DNS Integrations
 
+For both integrations, set `PropagationSeconds` to a whole number of seconds without a unit. For example, use `30` for 30 seconds. A value such as `30s` prevents Acmebot from loading its configuration at startup.
+
 ### acme-dns
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `Acmebot__AcmeDns__Endpoint` | Required | Absolute HTTP or HTTPS base URL of the acme-dns API. Use HTTPS to protect registration credentials. |
+| `Acmebot__AcmeDns__Endpoint` | Required | Absolute HTTPS base URL of the acme-dns API. Acmebot rejects HTTP endpoints before sending registration credentials. |
 | `Acmebot__AcmeDns__PropagationSeconds` | `30` | Seconds to wait after writing TXT values. Set to `0` to start checking immediately. Negative values are invalid. |
 | `Acmebot__AcmeDns__Zones__0__Name` | Required | Domain being validated, without `_acme-challenge` or a wildcard prefix. |
 | `Acmebot__AcmeDns__Zones__0__Subdomain` | Required | Subdomain identifier returned by acme-dns registration. Each zone requires a unique identifier. |

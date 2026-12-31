@@ -55,9 +55,9 @@ public class AcmeDnsProvider : IDnsProvider
 
     private static void ValidateSettings(AcmeDnsOptions options)
     {
-        if (!Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https"))
+        if (!Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps)
         {
-            throw new InvalidOperationException("Acmebot:AcmeDns:Endpoint must be an absolute HTTP or HTTPS URL.");
+            throw new InvalidOperationException("Acmebot:AcmeDns:Endpoint must be an absolute HTTPS URL.");
         }
 
         if (options.PropagationSeconds < 0)

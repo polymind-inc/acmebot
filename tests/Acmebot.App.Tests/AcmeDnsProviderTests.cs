@@ -156,6 +156,7 @@ public sealed class AcmeDnsProviderTests
     [Theory]
     [InlineData("Endpoint", null)]
     [InlineData("Endpoint", " ")]
+    [InlineData("Endpoint", "http://dns.example/")]
     [InlineData("Endpoint", "ftp://dns.example/")]
     [InlineData("Zones:0:Name", null)]
     [InlineData("Zones:0:Name", " ")]
