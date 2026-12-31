@@ -106,6 +106,12 @@ Set ACME Profile when the certificate should use a specific profile advertised b
 
 Custom tags are written to the Key Vault certificate. The `Acmebot` tag is reserved for internal metadata and cannot be set manually.
 
+## Change the Key for Future Renewals
+
+Open a certificate managed by the current ACME endpoint and select the pencil icon beside **Key policy**. Choose a key type and size or curve, then select **Save**. Check that the CA and consuming services support the new key. HSM-backed certificates keep their HSM protection.
+
+When **Key reuse** is **Enabled**, the key policy is read-only. Saving a key policy leaves the reuse setting, current certificate version, and renewal schedule unchanged. The dashboard shows the saved policy, which can differ from the key in the active certificate. The next manual or automatic renewal requests a new key under the same certificate name. A renewal already in progress can still use its previous policy.
+
 ## Renew a Certificate
 
 Manual renewal reuses the existing Key Vault certificate policy and starts a new issuance orchestration. Use it to rotate a certificate before its scheduled renewal window. Renew is available only for certificates managed by Acmebot.

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { AlertTriangle, CalendarDays, Copy, Fingerprint, KeyRound, RotateCw, ShieldCheck, Trash2, X } from 'lucide-vue-next';
+import { AlertTriangle, CalendarDays, Copy, Fingerprint, RotateCw, ShieldCheck, Trash2, X } from 'lucide-vue-next';
 
-import type { CertificateItem, CertificateRenewalItem } from '@/api/types';
+import type { CertificateItem, CertificateKeyPolicy, CertificateRenewalItem } from '@/api/types';
 import { displayDnsName, formatDateTime, getCategoryLabel, getCertificateCategory, getValidityDays, isCertificateExpired } from '@/utils/certificates';
 import { renewalIcon, renewalLabel, renewalTone } from '@/utils/renewals';
 
+import KeyPolicyEditor from './KeyPolicyEditor.vue';
 import StatusBadge from './StatusBadge.vue';
 
 const props = defineProps<{
@@ -18,6 +19,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: [];
+  updatePolicy: [name: string, policy: CertificateKeyPolicy];
   renew: [certificate: CertificateItem];
   revoke: [certificate: CertificateItem];
   copy: [label: string, value: string];
@@ -79,18 +81,6 @@ const metadataRows = computed<MetadataRow[]>(() => {
 
   return rows;
 });
-
-function getReuseKeyLabel(certificate: CertificateItem): string {
-  if (certificate.reuseKey === true) {
-    return 'Enabled';
-  }
-
-  if (certificate.reuseKey === false) {
-    return 'Disabled';
-  }
-
-  return 'Unknown';
-}
 
 function getRenewalTone(): string {
   return renewalTone(props.renewal ?? null, props.renewalLoading);
@@ -204,16 +194,12 @@ function getRenewalMessage(): string {
               <strong>{{ getValidityDays(certificate) }} days</strong>
             </div>
           </div>
-          <div class="detail-item">
-            <KeyRound
-              :size="17"
-              aria-hidden="true"
-            />
-            <div>
-              <span>Key</span>
-              <strong>{{ certificate.keyType ?? '-' }} {{ certificate.keySize ? `${certificate.keySize} bit` : certificate.keyCurveName ?? '' }}</strong>
-            </div>
-          </div>
+          <KeyPolicyEditor
+            :key="certificate.id"
+            :certificate="certificate"
+            :busy="busy"
+            @save="emit('updatePolicy', certificate.name, $event)"
+          />
           <div class="detail-item">
             <RotateCw
               :size="17"
@@ -221,7 +207,7 @@ function getRenewalMessage(): string {
             />
             <div>
               <span>Key reuse</span>
-              <strong>{{ getReuseKeyLabel(certificate) }}</strong>
+              <strong>{{ certificate.reuseKey == null ? 'Unknown' : certificate.reuseKey ? 'Enabled' : 'Disabled' }}</strong>
             </div>
           </div>
           <div class="detail-item detail-item--wide">

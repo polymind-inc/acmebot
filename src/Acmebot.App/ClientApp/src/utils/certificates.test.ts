@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { CertificateItem } from '@/api/types';
-import { getCertificateStatus, getPrimaryZone } from './certificates';
+import { canEditKeyPolicy, formatKeyPolicy, getCertificateStatus, getPrimaryZone } from './certificates';
 
 const certificate: CertificateItem = {
   id: '1',
@@ -14,6 +14,22 @@ const certificate: CertificateItem = {
   isIssuedByAcmebot: true,
   isSameEndpoint: true,
 };
+
+it('formats key policies with units for RSA and curve names for EC', () => {
+  expect(formatKeyPolicy({ keyType: 'RSA', keySize: 2048 })).toBe('RSA 2048 bit');
+  expect(formatKeyPolicy({ keyType: 'RSA-HSM', keySize: 4096 })).toBe('RSA-HSM 4096 bit');
+  expect(formatKeyPolicy({ keyType: 'EC', keyCurveName: 'P-384' })).toBe('EC P-384');
+  expect(formatKeyPolicy({ keyType: 'EC-HSM', keyCurveName: 'P-256' })).toBe('EC-HSM P-256');
+  expect(formatKeyPolicy({ keyType: null })).toBe('-');
+});
+
+it('allows key policy edits only for this endpoint when key reuse is not enabled', () => {
+  expect(canEditKeyPolicy({ ...certificate, reuseKey: true })).toBe(false);
+  expect(canEditKeyPolicy({ ...certificate, reuseKey: false })).toBe(true);
+  expect(canEditKeyPolicy({ ...certificate, reuseKey: null })).toBe(true);
+  expect(canEditKeyPolicy({ ...certificate, isSameEndpoint: false })).toBe(false);
+  expect(canEditKeyPolicy({ ...certificate, isIssuedByAcmebot: false })).toBe(false);
+});
 
 afterEach(() => {
   vi.useRealTimers();

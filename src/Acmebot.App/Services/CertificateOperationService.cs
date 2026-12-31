@@ -34,6 +34,16 @@ public class CertificateOperationService(
         return certificate.ToCertificatePolicyItem();
     }
 
+    public async Task UpdateCertificatePolicyAsync(KeyVaultCertificateWithPolicy certificate, CertificateKeyPolicy key, CancellationToken cancellationToken = default)
+    {
+        var policy = certificate.Policy;
+        policy.KeyType = key.KeyType;
+        policy.KeySize = key.KeySize;
+        policy.KeyCurveName = key.KeyCurveName is null ? (CertificateKeyCurveName?)null : new CertificateKeyCurveName(key.KeyCurveName);
+
+        await certificateClient.UpdateCertificatePolicyAsync(certificate.Name, policy, cancellationToken);
+    }
+
     public async Task RevokeCertificateAsync(KeyVaultCertificateWithPolicy certificate, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(certificate);

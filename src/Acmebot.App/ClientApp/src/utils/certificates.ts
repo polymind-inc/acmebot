@@ -8,6 +8,15 @@ export interface CertificateStatus {
   label: string;
 }
 
+export function formatKeyPolicy({ keyType, keySize, keyCurveName }: Pick<CertificateItem, 'keyType' | 'keySize' | 'keyCurveName'>): string {
+  const parameter = keySize ? `${keySize} bit` : keyCurveName;
+  return [keyType ?? '-', parameter].filter(Boolean).join(' ');
+}
+
+export function canEditKeyPolicy(certificate: CertificateItem): boolean {
+  return certificate.isIssuedByAcmebot && certificate.isSameEndpoint && certificate.reuseKey !== true;
+}
+
 export function displayDnsName(value: string): string {
   try {
     return toUnicode(value);

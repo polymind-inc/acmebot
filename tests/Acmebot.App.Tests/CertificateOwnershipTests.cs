@@ -184,6 +184,87 @@ public sealed class CertificateOwnershipTests
         AssertProblem(result, expectedStatusCode, "example-com");
     }
 
+    [Theory]
+    [InlineData(CertificateState.Missing, 404)]
+    [InlineData(CertificateState.Unmanaged, 409)]
+    [InlineData(CertificateState.OtherEndpoint, 409)]
+    public async Task UpdatePolicy_RequiresCurrentEndpoint(CertificateState state, int status)
+    {
+        using var authentication = new AppServiceAuthenticationScope("true");
+        var context = CreateHttpContext();
+        var function = new UpdateCertificatePolicy(new HttpContextAccessor { HttpContext = context }, new AppRoleService(s_options), CreateOperationService(state), s_options);
+
+        var result = await function.HttpStart(context.Request, "example-com", new CertificateKeyPolicy { KeyType = "EC", KeyCurveName = "P-384" });
+
+        AssertProblem(result, status, "example-com");
+    }
+
+    [Theory]
+    [InlineData("RSA", 1024, null)]
+    [InlineData("EC", 2048, "P-384")]
+    [InlineData("RSA", 3072, "P-256")]
+    [InlineData("EC", null, "P-999")]
+    [InlineData("unknown", 2048, null)]
+    public async Task UpdatePolicy_RejectsInvalidKeys(string type, int? size, string? curve)
+    {
+        using var authentication = new AppServiceAuthenticationScope("true");
+        var context = CreateHttpContext();
+        var function = new UpdateCertificatePolicy(new HttpContextAccessor { HttpContext = context }, new AppRoleService(s_options), CreateOperationService(CertificateState.Missing), s_options);
+
+        var result = await function.HttpStart(context.Request, "example-com", new CertificateKeyPolicy { KeyType = type, KeySize = size, KeyCurveName = curve });
+
+        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdatePolicy_WhenKeyReuseIsEnabled_RejectsChangeWithoutWriting()
+    {
+        using var authentication = new AppServiceAuthenticationScope("true");
+        var context = CreateHttpContext();
+        var certificate = CreateCertificate(CertificateState.Managed);
+        certificate.Policy.ReuseKey = true;
+        var client = new FakeCertificateClient(certificate);
+        var service = new CertificateOperationService(new AcmeClientFactory(s_options, new ThrowingStateStore()), client);
+        var function = new UpdateCertificatePolicy(new HttpContextAccessor { HttpContext = context }, new AppRoleService(s_options), service, s_options);
+
+        var result = await function.HttpStart(context.Request, "example-com", new CertificateKeyPolicy { KeyType = "EC", KeyCurveName = "P-384" });
+
+        AssertProblem(result, StatusCodes.Status409Conflict, "key reuse");
+        Assert.Null(client.UpdatedPolicy);
+        Assert.True(certificate.Policy.ReuseKey);
+        Assert.Equal(CertificateKeyType.Rsa, certificate.Policy.KeyType);
+    }
+
+    [Theory]
+    [InlineData("EC", null, "P-384", false)]
+    [InlineData("RSA", 4096, null, false)]
+    [InlineData("RSA", 3072, null, null)]
+    public async Task UpdatePolicy_PreservesCertificateAndKeyReuse(string type, int? size, string? curve, bool? reuseKey)
+    {
+        using var authentication = new AppServiceAuthenticationScope("true");
+        var context = CreateHttpContext();
+        var certificate = CreateCertificate(CertificateState.Managed);
+        certificate.Policy.ReuseKey = reuseKey;
+        certificate.Policy.KeyType = CertificateKeyType.Ec;
+        certificate.Policy.KeySize = null;
+        certificate.Policy.KeyCurveName = "P-256";
+        var client = new FakeCertificateClient(certificate);
+        var service = new CertificateOperationService(new AcmeClientFactory(s_options, new ThrowingStateStore()), client);
+        var function = new UpdateCertificatePolicy(new HttpContextAccessor { HttpContext = context }, new AppRoleService(s_options), service, s_options);
+
+        var result = await function.HttpStart(context.Request, "example-com", new CertificateKeyPolicy { KeyType = type, KeySize = size, KeyCurveName = curve });
+
+        Assert.IsType<OkResult>(result);
+        Assert.Equal("CN=example.com", client.UpdatedPolicy?.Subject);
+        var renewal = await service.GetCertificatePolicyAsync("example-com", TestContext.Current.CancellationToken);
+        Assert.Equal(type, renewal.KeyType);
+        Assert.Equal(size, renewal.KeySize);
+        Assert.Equal(curve, renewal.KeyCurveName);
+        Assert.Equal(reuseKey, renewal.ReuseKey);
+        Assert.True(renewal.UsePrevalidatedAuthorization);
+        Assert.Equal("example.com", Assert.Single(renewal.DnsNames));
+    }
+
     public enum CertificateState
     {
         Missing,
@@ -202,6 +283,7 @@ public sealed class CertificateOwnershipTests
     private static readonly IServiceProvider s_requestServices = new ServiceCollection()
         .AddLogging()
         .AddMvcCore()
+        .AddDataAnnotations()
         .Services
         .BuildServiceProvider();
 
@@ -286,6 +368,15 @@ public sealed class CertificateOwnershipTests
 
     private sealed class FakeCertificateClient(KeyVaultCertificateWithPolicy? certificate) : CertificateClient
     {
+        public CertificatePolicy? UpdatedPolicy { get; private set; }
+
+        public override Task<Response<CertificatePolicy>> UpdateCertificatePolicyAsync(string certificateName, CertificatePolicy policy, CancellationToken cancellationToken = default)
+        {
+            Assert.Equal("example-com", certificateName);
+            UpdatedPolicy = policy;
+            return Task.FromResult(Response.FromValue(policy, null!));
+        }
+
         public override Task<Response<KeyVaultCertificateWithPolicy>> GetCertificateAsync(string certificateName, CancellationToken cancellationToken = default)
         {
             Assert.Equal("example-com", certificateName);

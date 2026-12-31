@@ -1,3 +1,7 @@
+export type CertificateKeyPolicy =
+  | { keyType: 'RSA' | 'RSA-HSM'; keySize: number; keyCurveName?: never } |
+  { keyType: 'EC' | 'EC-HSM'; keyCurveName: KeyCurveName; keySize?: never };
+
 export type KeyType = 'RSA' | 'EC';
 export type KeyCurveName = 'P-256' | 'P-384' | 'P-521' | 'P-256K';
 export type CertificateCategory = 'managed' | 'other-ca' | 'unmanaged';

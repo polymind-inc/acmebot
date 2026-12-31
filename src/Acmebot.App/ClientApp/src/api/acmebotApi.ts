@@ -1,4 +1,4 @@
-import type { AccountInfo, CertificateItem, CertificatePolicyItem, CertificateRenewalItem, ConfigurationInfo, DnsZoneGroup, ProblemDetails } from './types';
+import type { AccountInfo, CertificateItem, CertificateKeyPolicy, CertificatePolicyItem, CertificateRenewalItem, ConfigurationInfo, DnsZoneGroup, ProblemDetails } from './types';
 
 const useMockApi = import.meta.env.DEV && import.meta.env.VITE_ACMEBOT_USE_MOCKS === 'true';
 
@@ -151,6 +151,20 @@ export async function issueCertificate(policy: CertificatePolicyItem, options: I
   });
 
   await pollOperation(location);
+}
+
+export async function updateCertificatePolicy(certificateName: string, policy: CertificateKeyPolicy): Promise<void> {
+  if (useMockApi) {
+    const { mockUpdateCertificatePolicy } = await import('./mockData');
+    mockUpdateCertificatePolicy(certificateName, policy);
+    return;
+  }
+
+  await request(`/api/certificates/${encodeURIComponent(certificateName)}/policy`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(policy),
+  });
 }
 
 export async function renewCertificate(certificateName: string): Promise<void> {
