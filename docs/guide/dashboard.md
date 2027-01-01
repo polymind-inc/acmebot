@@ -41,6 +41,8 @@ To move an existing account to ES384, assign the [account management role](/refe
 
 If interrupted, keep all state files together. Reopen **Account**, expand **Resume key rollover** and select **Confirm recovery**. Acmebot checks whether the CA already accepted the saved candidate, even if the CA no longer advertises `keyChange`. If the CA reports a different account, stop and investigate with the CA. After recovery, complete steps 3 and 4.
 
+While recovery is pending, Acmebot checks that the CA still accepts the previous key before starting certificate operations. If the check fails, resume the rollover before retrying those operations.
+
 These values describe the configured CA and its advertised metadata. Acmebot does not support issuance through DNS-PERSIST-01 yet. See [DNS-PERSIST-01](/guide/dns-persist-01).
 
 ## Certificate List

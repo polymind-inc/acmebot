@@ -38,9 +38,9 @@ public partial class RolloverAccountKey(
         var caller = User.FindFirst("oid")?.Value ?? User.FindFirst("sub")?.Value ?? User.Identity.Name ?? "unknown";
         try
         {
-            await factory.RolloverAsync(req.HttpContext.RequestAborted);
+            var signingAlgorithm = await factory.RolloverAsync(req.HttpContext.RequestAborted);
             LogCompleted(logger, caller);
-            return Ok();
+            return Ok(new { signingAlgorithm });
         }
         catch (PreconditionException ex)
         {

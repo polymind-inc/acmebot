@@ -50,6 +50,20 @@ it('confirms account rollover without sending key material or retrying on failur
   expect(init?.body).toBeUndefined();
 });
 
+it('requires confirmation of ES384 and refuses login redirects', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response('<html>Sign in</html>'))
+    .mockResolvedValueOnce(Response.json({ signingAlgorithm: 'ES256' }))
+    .mockResolvedValueOnce(new Response(null))
+    .mockResolvedValueOnce(Response.json({ signingAlgorithm: 'ES384' }));
+  vi.stubGlobal('fetch', fetch);
+  for (let i = 0; i < 3; i++) {
+    await expect(rolloverAccountKey()).rejects.toThrow();
+  }
+  await expect(rolloverAccountKey()).resolves.toEqual({ signingAlgorithm: 'ES384' });
+  expect(fetch.mock.calls[0][1]?.redirect).toBe('error');
+});
+
 it('rejects missing operation locations', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 202 })));
   await expect(renewCertificate('example')).rejects.toThrow('status URL');

@@ -33,7 +33,9 @@ Before handing out a legacy signer, including on first use, the factory checks f
 
 When a legacy worker finds a candidate, it reads the account, active key and candidate under the same host lock as the writer. The account URL and previous signer thumbprint must match the cached account. Before publishing an ES384 signer, the worker also verifies that its public key thumbprint matches the candidate. On startup and on repeated rollover requests, an existing ES384 key must match the saved candidate and account URL if a candidate exists. Accounts created directly with ES384 have no candidate.
 
-A candidate with the old active key can indicate an interrupted migration and requires administrative recovery. The factory retains the old context until disposal for outstanding borrowers. Once a worker has validated and cached ES384 it skips further checks.
+A candidate with the old active key can indicate an interrupted migration. While holding the host lock, the factory verifies that the CA accepts a signed account read with the previous key and returns a valid account before lending that key for ordinary operations. A failed check blocks the operation. Account information remains available without this check so administrators can inspect and resume the migration. Only an explicit rollover request can change or promote the key.
+
+The factory retains the old context until disposal for outstanding borrowers. Once a worker has validated and cached ES384 it skips further checks.
 
 Once the CA accepts the candidate or confirms its account URL, promotion uses a separate 15-second timeout so request or lease cancellation cannot interrupt the local save.
 

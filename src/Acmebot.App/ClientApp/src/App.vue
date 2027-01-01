@@ -199,8 +199,8 @@ async function rolloverAccount(): Promise<void> {
   accountState.loading = true;
   accountState.error = '';
   try {
-    await rolloverAccountKey();
-    accountInfo.value = { ...accountInfo.value, signingAlgorithm: 'ES384', rolloverPending: false };
+    const { signingAlgorithm } = await rolloverAccountKey();
+    accountInfo.value = { ...accountInfo.value, signingAlgorithm, rolloverPending: false };
     pushToast('success', 'Account key updated', 'The account now uses ES384 (P-384).');
   } catch (error) {
     accountState.error = formatApiError(error);

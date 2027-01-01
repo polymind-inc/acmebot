@@ -21,7 +21,14 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
     internal AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeStateStore stateStore, Func<AcmeClient> createClient)
         : this(options, stateStore) => _createClient = createClient;
 
-    public async Task<AcmeClientContext> CreateClientAsync(CancellationToken cancellationToken = default)
+    public Task<AcmeClientContext> CreateClientAsync(CancellationToken cancellationToken = default)
+        => GetContextAsync(forAccountInfo: false, cancellationToken);
+
+    // Recovery must remain accessible even when the CA has already retired the old key.
+    internal Task<AcmeClientContext> GetAccountInfoContextAsync(CancellationToken cancellationToken)
+        => GetContextAsync(forAccountInfo: true, cancellationToken);
+
+    private async Task<AcmeClientContext> GetContextAsync(bool forAccountInfo, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -52,7 +59,8 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_clientContext.Signer.Algorithm != "ES384" &&
-                await AccountKeyRollover.ReadPromotedKeyAsync(stateStore, _clientContext.Account, cancellationToken) is { } promoted)
+                await AccountKeyRollover.ReadPromotedKeyAsync(stateStore, _clientContext.Account,
+                    forAccountInfo ? null : _clientContext.Client, cancellationToken) is { } promoted)
             {
                 var account = AccountDetails.FromAccountHandle(_clientContext.Account);
                 var updated = await InitializeClientAsync(account, promoted, cancellationToken);
@@ -85,10 +93,10 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
         _previousContext?.Dispose();
     }
 
-    internal async Task RolloverAsync(CancellationToken cancellationToken)
+    internal async Task<string> RolloverAsync(CancellationToken cancellationToken)
     {
         using var client = _createClient();
-        await AccountKeyRollover.RunAsync(stateStore, client, cancellationToken);
+        return await AccountKeyRollover.RunAsync(stateStore, client, cancellationToken);
     }
 
     private async Task<AcmeClientContext> CreateClientCoreAsync(CancellationToken cancellationToken)

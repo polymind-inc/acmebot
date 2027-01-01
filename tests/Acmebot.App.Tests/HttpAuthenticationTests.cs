@@ -71,6 +71,7 @@ public sealed class HttpAuthenticationTests
         Exception[] failures =
         [
             new AcmeProtocolException(System.Net.HttpStatusCode.BadRequest, "sensitive"),
+            new AcmeProtocolException(System.Net.HttpStatusCode.OK, "sensitive"),
             new Azure.RequestFailedException(503, "sensitive"),
             new HttpRequestException("sensitive"),
             new IOException("sensitive"),

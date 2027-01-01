@@ -398,6 +398,31 @@ public sealed class AcmebotApiClientTests
     }
 
     [Fact]
+    public async Task Rollover_RejectsLoginRedirect()
+    {
+        using var handler = new RecordingHandler();
+        handler.Enqueue(_ => new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://example.com/login") } });
+        using var client = CreateClient(new HttpClient(handler));
+        var error = await Assert.ThrowsAsync<AcmebotApiException>(() => client.RolloverAccountKeyAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(HttpStatusCode.Found, error.StatusCode);
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("text/html", "<html>Sign in</html>")]
+    [InlineData("application/json", "")]
+    [InlineData("application/json", "{}")]
+    [InlineData("application/json", "{\"signingAlgorithm\":\"ES256\"}")]
+    public async Task Rollover_RejectsUnconfirmedSuccess(string mediaType, string body)
+    {
+        using var handler = new RecordingHandler();
+        handler.Enqueue(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, mediaType) });
+        using var client = CreateClient(new HttpClient(handler));
+        await Assert.ThrowsAsync<AcmebotApiException>(() => client.RolloverAccountKeyAsync(TestContext.Current.CancellationToken));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
     public async Task Rollover_RequiresConfirmationAndPostsOnlyOnce()
     {
         using var handler = new RecordingHandler();
@@ -407,7 +432,7 @@ public sealed class AcmebotApiClientTests
             Assert.Equal("/api/account/rollover", request.RequestUri!.AbsolutePath);
             Assert.Equal("ES384", Assert.Single(request.Headers.GetValues("X-Acmebot-Confirm")));
             Assert.Null(request.Content);
-            return new HttpResponseMessage(HttpStatusCode.OK);
+            return CreateJsonResponse(HttpStatusCode.OK, new { signingAlgorithm = "ES384" });
         });
         using var client = CreateClient(new HttpClient(handler));
         using var output = new StringWriter();

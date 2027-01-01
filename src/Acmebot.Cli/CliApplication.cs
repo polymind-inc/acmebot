@@ -28,7 +28,11 @@ internal static class CliApplication
             var config = CliConfig.Load(commandLine);
             var options = CliOptions.Create(commandLine, config);
 
-            using var client = new AcmebotApiClient(new HttpClient(), options.Endpoint, options.CredentialOptions.CreateCredential(), options.TokenScopes);
+            var rollover = commandLine.Arguments.Count >= 2 &&
+                string.Equals(commandLine.Arguments[0], "account", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(commandLine.Arguments[1], "rollover", StringComparison.OrdinalIgnoreCase);
+            var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = !rollover });
+            using var client = new AcmebotApiClient(http, options.Endpoint, options.CredentialOptions.CreateCredential(), options.TokenScopes);
 
             return await RunCommandAsync(commandLine, options, client, output, error, cancellationToken);
         }
@@ -114,14 +118,14 @@ internal static class CliApplication
                 throw new CliException("Wait for active orders to finish and review DNS-PERSIST-01 bindings. Pass --confirm to switch the existing account to P-384.");
             }
 
-            await client.RolloverAccountKeyAsync(cancellationToken);
+            var result = await client.RolloverAccountKeyAsync(cancellationToken);
             if (options.OutputFormat == OutputFormat.Json)
             {
-                await OutputFormatter.WriteJsonAsync(output, new { signingAlgorithm = "ES384" }, cancellationToken);
+                await OutputFormatter.WriteJsonAsync(output, result, cancellationToken);
             }
             else
             {
-                await output.WriteLineAsync("The ACME account now uses ES384 (P-384). The account URL is unchanged.");
+                await output.WriteLineAsync($"The ACME account now uses {result.SigningAlgorithm} (P-384). The account URL is unchanged.");
             }
 
             return ExitCodes.Success;

@@ -476,7 +476,16 @@ public sealed class AcmeClientFactoryTests
         using var http = new HttpClient(handler);
         using var first = CreateFactory(store, http);
         await Assert.ThrowsAsync<HttpRequestException>(() => first.RolloverAsync(token));
-        Assert.Equal("ES256", (await first.CreateClientAsync(token)).Signer.Algorithm);
+        if (accepted)
+        {
+            await Assert.ThrowsAsync<PreconditionException>(() => first.CreateClientAsync(token));
+        }
+        else
+        {
+            Assert.Equal("ES256", (await first.CreateClientAsync(token)).Signer.Algorithm);
+        }
+
+        Assert.Equal(1, handler.LegacyChecks);
 
         using var retry = CreateFactory(store, http);
         await retry.RolloverAsync(token);
@@ -486,6 +495,28 @@ public sealed class AcmeClientFactoryTests
         var updated = await first.CreateClientAsync(token);
         Assert.Equal("ES384", updated.Signer.Algorithm);
         Assert.Equal("https://acme.example/accounts/1", updated.Account.AccountUrl.OriginalString);
+    }
+
+    [Fact]
+    public async Task Rollover_MalformedSuccessCanBeRecoveredWithoutAnotherKeyChange()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        using var handler = new AccountHandler { SupportsRollover = true, MalformedChange = true, Accepted = true };
+        using var http = new HttpClient(handler);
+        using var factory = CreateFactory(store, http);
+
+        await Assert.ThrowsAsync<AcmeProtocolException>(() => factory.RolloverAsync(token));
+        await Assert.ThrowsAsync<PreconditionException>(() => factory.CreateClientAsync(token));
+        var info = await factory.GetAccountInfoContextAsync(token);
+        Assert.True(await factory.IsRolloverPendingAsync(info, token));
+        Assert.Equal("ES384", await factory.RolloverAsync(token));
+        Assert.Equal("ES384", await factory.RolloverAsync(token));
+        Assert.Equal(1, handler.Changes);
+        Assert.Equal(1, handler.Lookups);
+        var updated = await factory.CreateClientAsync(token);
+        await updated.Client.GetAccountAsync(updated.Account, token);
     }
 
     [Fact]
@@ -514,12 +545,13 @@ public sealed class AcmeClientFactoryTests
         using var http = new HttpClient(handler);
         using var first = CreateFactory(new FailingAccountStore(store, "account_key.json"), http);
         await Assert.ThrowsAsync<IOException>(() => first.RolloverAsync(token));
-        var old = await first.CreateClientAsync(token);
+        await Assert.ThrowsAsync<PreconditionException>(() => first.CreateClientAsync(token));
+        var old = await first.GetAccountInfoContextAsync(token);
         Assert.Equal("ES256", old.Signer.Algorithm);
 
         handler.SupportsRollover = false;
         using var retry = CreateFactory(store, http);
-        var restarted = await retry.CreateClientAsync(token);
+        var restarted = await retry.GetAccountInfoContextAsync(token);
         Assert.Null(restarted.Directory.KeyChange);
         Assert.True(await retry.IsRolloverPendingAsync(restarted, token));
         if (matches)
@@ -531,7 +563,8 @@ public sealed class AcmeClientFactoryTests
         else
         {
             await Assert.ThrowsAsync<PreconditionException>(() => retry.RolloverAsync(token));
-            Assert.Equal(old.Signer.GetThumbprint(), (await retry.CreateClientAsync(token)).Signer.GetThumbprint());
+            await Assert.ThrowsAsync<PreconditionException>(() => retry.CreateClientAsync(token));
+            Assert.Equal(old.Signer.GetThumbprint(), (await retry.GetAccountInfoContextAsync(token)).Signer.GetThumbprint());
         }
 
         Assert.Equal(1, handler.Changes);
@@ -678,7 +711,7 @@ public sealed class AcmeClientFactoryTests
             Signer = signer
         };
         var failure = await Assert.ThrowsAsync<AggregateException>(() =>
-            AccountKeyRollover.ReadPromotedKeyAsync(store, previous, TestContext.Current.CancellationToken));
+            AccountKeyRollover.ReadPromotedKeyAsync(store, previous, verificationClient: null, TestContext.Current.CancellationToken));
         Assert.Collection(failure.InnerExceptions,
             error => Assert.IsType<PreconditionException>(error),
             error => Assert.Same(cleanup, error));
@@ -900,10 +933,12 @@ public sealed class AcmeClientFactoryTests
     {
         public bool SupportsRollover { get; set; }
         public bool Interrupt { get; init; }
+        public bool MalformedChange { get; init; }
         public bool Accepted { get; init; }
         public Uri LookupUrl { get; init; } = new("https://acme.example/accounts/1");
         public int Changes;
         public int Lookups;
+        public int LegacyChecks;
         private string? _candidate;
         public bool PauseRegistration { get; init; }
         public bool VerifyEs384Signatures { get; init; }
@@ -965,7 +1000,7 @@ public sealed class AcmeClientFactoryTests
                         throw new HttpRequestException("Connection interrupted.");
                     }
 
-                    response.Content = JsonContent.Create(new { status = "valid" });
+                    response.Content = MalformedChange ? new StringContent("{") : JsonContent.Create(new { status = "valid" });
                     break;
                 }
                 case "/accounts/1":
@@ -973,6 +1008,17 @@ public sealed class AcmeClientFactoryTests
                     var signed = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
                     using var auth = JsonDocument.Parse(Base64Url.DecodeFromChars(signed.GetProperty("protected").GetString()!));
                     Assert.Equal("https://acme.example/accounts/1", auth.RootElement.GetProperty("kid").GetString());
+                    if (auth.RootElement.GetProperty("alg").GetString() == "ES256")
+                    {
+                        LegacyChecks++;
+                        if (Accepted)
+                        {
+                            response.StatusCode = HttpStatusCode.Forbidden;
+                        }
+                        response.Content = JsonContent.Create(new { status = "valid" });
+                        break;
+                    }
+
                     Assert.NotNull(_candidate);
                     using var candidate = JsonDocument.Parse(_candidate);
                     if (!VerifyEs384Signature(signed, auth.RootElement, candidate.RootElement))

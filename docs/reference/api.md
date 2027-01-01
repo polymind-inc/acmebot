@@ -93,7 +93,13 @@ X-Acmebot-Confirm: ES384
 
 Send no body. This operation always requires authentication and `Acmebot.ManageAccount`. Review [account key rollover](/guide/dashboard#account-key-rollover) first.
 
-Success returns `200 OK` with an empty body. An ES384 account keeps its key. This endpoint never registers an account. Read `GET /api/account` to verify the saved algorithm.
+Success returns `200 OK` with the saved signing algorithm. An ES384 account keeps its key. This endpoint never registers an account.
+
+```json
+{ "signingAlgorithm": "ES384" }
+```
+
+If the response is missing or invalid, check `GET /api/account` before retrying. A pending rollover can require recovery even when the CA has already switched keys.
 
 | Status | Action |
 | --- | --- |

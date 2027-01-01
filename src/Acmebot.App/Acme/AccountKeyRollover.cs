@@ -26,7 +26,7 @@ internal static class AccountKeyRollover
             candidate.PreviousThumbprint == context.Signer.GetThumbprint();
     }
 
-    public static Task RunAsync(IAcmeStateStore store, AcmeClient client, CancellationToken cancellationToken)
+    public static Task<string> RunAsync(IAcmeStateStore store, AcmeClient client, CancellationToken cancellationToken)
         => WithLockAsync(store, token => RolloverUnderLockAsync(store, client, token), cancellationToken);
 
     private static PreconditionException InconsistentState()
@@ -60,11 +60,11 @@ internal static class AccountKeyRollover
         ValidatePromotedKey(candidate, account?.Kid ?? throw InconsistentState(), key, signer);
     }
 
-    internal static async Task<AccountKey?> ReadPromotedKeyAsync(IAcmeStateStore store, AcmeAccountHandle previous, CancellationToken cancellationToken)
+    internal static Task<AccountKey?> ReadPromotedKeyAsync(IAcmeStateStore store, AcmeAccountHandle previous,
+        AcmeClient? verificationClient, CancellationToken cancellationToken)
     {
         // Wait for the writer to finish. A candidate alone cannot prove CA acceptance.
-        AccountKey? promoted = null;
-        await WithLockAsync(store, async token =>
+        return WithLockAsync<AccountKey?>(store, async token =>
         {
             var key = await store.LoadAsync<AccountKey>("account_key.json", token)
                 ?? throw new PreconditionException("The ACME account exists, but its private key could not be found.");
@@ -81,26 +81,50 @@ internal static class AccountKeyRollover
             if (signer.Algorithm == "ES384")
             {
                 ValidatePromotedKey(candidate, previous.AccountUrl, key, signer);
-                promoted = key;
+                token.ThrowIfCancellationRequested();
+                return key;
             }
             else if (key.KeyType == "ES384" || signer.GetThumbprint() != candidate.PreviousThumbprint)
             {
                 throw InconsistentState();
             }
+            else if (verificationClient is not null)
+            {
+                // Only a successful signed account read permits reuse of the old key.
+                // Keep the host lock until the check finishes so recovery cannot race it.
+                await VerifyPreviousKeyAsync(verificationClient, previous, token);
+            }
 
             token.ThrowIfCancellationRequested();
+            return null;
         }, cancellationToken);
-
-        return promoted;
     }
 
-    private static async Task WithLockAsync(IAcmeStateStore store, Func<CancellationToken, Task> operation, CancellationToken cancellationToken)
+    private static async Task VerifyPreviousKeyAsync(AcmeClient client, AcmeAccountHandle previous, CancellationToken token)
+    {
+        const string message = "Could not verify the previous account key. Resume account key rollover before retrying.";
+        try
+        {
+            var account = await client.GetAccountAsync(previous, token);
+            if (account.Account.Status != AcmeAccountStatuses.Valid)
+            {
+                throw new PreconditionException(message);
+            }
+        }
+        catch (AcmeProtocolException)
+        {
+            throw new PreconditionException(message);
+        }
+    }
+
+    private static async Task<T> WithLockAsync<T>(IAcmeStateStore store, Func<CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken)
     {
         var stateLock = await store.AcquireLockAsync(cancellationToken);
         Exception? failure = null;
         try
         {
-            await operation(stateLock.CancellationToken);
+            return await operation(stateLock.CancellationToken);
         }
         catch (Exception ex)
         {
@@ -120,7 +144,7 @@ internal static class AccountKeyRollover
         }
     }
 
-    private static async Task RolloverUnderLockAsync(IAcmeStateStore store, AcmeClient client, CancellationToken token)
+    private static async Task<string> RolloverUnderLockAsync(IAcmeStateStore store, AcmeClient client, CancellationToken token)
     {
         var account = await store.LoadAsync<AccountDetails>("account.json", token);
         var current = await store.LoadAsync<AccountKey>("account_key.json", token);
@@ -133,7 +157,7 @@ internal static class AccountKeyRollover
         if (signer.Algorithm == "ES384")
         {
             await ValidateStoredKeyAsync(store, account, current, signer, token);
-            return;
+            return signer.Algorithm;
         }
 
         var directory = await client.GetDirectoryAsync(token);
@@ -178,6 +202,7 @@ internal static class AccountKeyRollover
         // not interrupt promotion. Every worker writes the same create-only candidate.
         using var promotion = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await store.SaveAsync(candidate.Key, "account_key.json", promotion.Token);
+        return next.Algorithm;
     }
 
     private static void RequireKeyChange(AcmeDirectoryResource directory)

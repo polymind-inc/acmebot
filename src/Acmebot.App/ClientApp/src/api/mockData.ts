@@ -259,9 +259,11 @@ const mockRenewalSchedules: Record<string, Partial<CertificateRenewalItem>> = {
   },
 };
 
-export async function rolloverMockAccount(): Promise<void> {
+export async function rolloverMockAccount(): Promise<{ signingAlgorithm: 'ES384' }> {
   await delay(500);
   mockAccount.signingAlgorithm = 'ES384';
+  mockAccount.rolloverPending = false;
+  return { signingAlgorithm: 'ES384' };
 }
 
 export async function getMockAccount(): Promise<AccountInfo> {

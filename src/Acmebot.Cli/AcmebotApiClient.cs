@@ -22,12 +22,33 @@ internal sealed class AcmebotApiClient(HttpClient httpClient, Uri endpoint, Toke
 
     public async Task<AccountItem> GetAccountAsync(CancellationToken cancellationToken) => await GetJsonAsync<AccountItem>("api/account", cancellationToken);
 
-    public async Task RolloverAccountKeyAsync(CancellationToken cancellationToken)
+    public async Task<RolloverResult> RolloverAccountKeyAsync(CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, BuildUri("api/account/rollover"));
         request.Headers.Add("X-Acmebot-Confirm", "ES384");
         using var response = await SendAsync(request, cancellationToken);
+        if ((int)response.StatusCode is >= 300 and < 400)
+        {
+            throw new AcmebotApiException(response.StatusCode, "Account rollover was redirected. Check authentication and the endpoint.");
+        }
+
         await EnsureSuccessAsync(response, cancellationToken);
+
+        const string message = "Could not confirm the new signing key. Run 'acmebot account show' to check rollover status.";
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            throw new AcmebotApiException(response.StatusCode, message);
+        }
+
+        try
+        {
+            var result = await response.Content.ReadFromJsonAsync<RolloverResult>(s_jsonOptions, cancellationToken);
+            return result is { SigningAlgorithm: "ES384" } ? result : throw new AcmebotApiException(response.StatusCode, message);
+        }
+        catch (JsonException)
+        {
+            throw new AcmebotApiException(response.StatusCode, message);
+        }
     }
 
     public async Task<IReadOnlyList<CertificateItem>> GetCertificatesAsync(CancellationToken cancellationToken) => await GetJsonAsync<IReadOnlyList<CertificateItem>>("api/certificates", cancellationToken);

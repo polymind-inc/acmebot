@@ -94,16 +94,24 @@ export async function getAccount(): Promise<AccountInfo> {
   return requestJson<AccountInfo>('/api/account', { cache: 'no-store' });
 }
 
-export async function rolloverAccountKey(): Promise<void> {
+export async function rolloverAccountKey(): Promise<{ signingAlgorithm: 'ES384' }> {
   if (useMockApi) {
     const { rolloverMockAccount } = await import('./mockData');
     return rolloverMockAccount();
   }
 
-  await request('/api/account/rollover', {
+  const response = await request('/api/account/rollover', {
     method: 'POST',
+    redirect: 'error',
     headers: { 'X-Acmebot-Confirm': 'ES384' },
   });
+  const result = await parseResponseBody(response);
+  if (response.status !== 200 || response.redirected || !result || typeof result !== 'object' ||
+    !('signingAlgorithm' in result) || result.signingAlgorithm !== 'ES384') {
+    throw new Error('Could not confirm the new signing key. Reopen Account to check rollover status.');
+  }
+
+  return { signingAlgorithm: result.signingAlgorithm };
 }
 
 export async function getConfiguration(): Promise<ConfigurationInfo> {
