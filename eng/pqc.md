@@ -14,8 +14,16 @@ The dates record reviews of specifications, vendor documentation and the version
 | [.NET 10 cryptography](https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography) | Provider-dependent. Check `MLDsa.IsSupported` on the target Functions host. Linux requires OpenSSL 3.5 or later. Test key import, signing and verification on each supported host image. | 2027-01-01 |
 | [X.509 identifiers](https://datatracker.ietf.org/doc/rfc9881/) and [.NET CertificateRequest](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.certificaterequest.-ctor?view=net-10.0) | ML-DSA identifiers and CSR APIs exist. Acmebot currently recognizes RSA and named EC curves when inspecting the active certificate. Verify parsing and chain validation on the deployment platform. | 2027-01-01 |
 | [Key Vault Certificates](https://learn.microsoft.com/en-us/rest/api/keyvault/certificates/create-certificate/create-certificate) | Blocked. Documented certificate policies offer RSA and EC, including HSM variants. The service must generate an ML-DSA key and CSR, merge the issued chain and renew the certificate. | 2027-01-01 |
-| [Key Vault Keys](https://learn.microsoft.com/en-us/azure/key-vault/keys/about-keys) | No documented ML-DSA key type or signing operation. Check key generation, permitted operations and export policy for the intended vault tier. Acmebot stores its ACME account key separately. | 2027-01-01 |
-| Azure SDK for .NET [Certificates](https://learn.microsoft.com/en-us/dotnet/api/azure.security.keyvault.certificates) 4.10.0 and [Keys](https://learn.microsoft.com/en-us/dotnet/api/azure.security.keyvault.keys.keytype) 4.11.0 | Neither `CertificateKeyType` nor `KeyType` exposes a named ML-DSA value in these packages. Verify policy serialization and readback against the service before adding a selectable type. | 2027-01-01 |
+| [Key Vault Keys](https://github.com/Azure/azure-rest-api-specs/blob/d3bcbfaa6d922b52f8e7a49268b234e3930c628b/specification/keyvault/data-plane/Keys/stable/2026-04-01/keys.json) | The `2026-04-01` GA API omits ML-DSA. The [preview specification](#key-vault-keys-preview) covers key creation, signing and verification. Availability by vault tier remains unconfirmed. | 2027-01-01 |
+| Azure SDK for .NET [Certificates](https://learn.microsoft.com/en-us/dotnet/api/azure.security.keyvault.certificates) 4.10.0 and [Keys](https://learn.microsoft.com/en-us/dotnet/api/azure.security.keyvault.keys.keytype) 4.11.0 | The versions Acmebot uses expose no named `AKP` or `AKP-HSM` values on `CertificateKeyType` or `KeyType`. Verify SDK support and policy round trips before exposing a new key type. | 2027-01-01 |
+
+## Key Vault Keys preview
+
+The [Keys model](https://github.com/Azure/azure-rest-api-specs/blob/d3bcbfaa6d922b52f8e7a49268b234e3930c628b/specification/keyvault/data-plane/Keys/models.tsp#L268-L286) defines ML-DSA-44, ML-DSA-65 and ML-DSA-87. The [`2026-07-01-preview` examples](https://github.com/Azure/azure-rest-api-specs/tree/d3bcbfaa6d922b52f8e7a49268b234e3930c628b/specification/keyvault/data-plane/Keys/examples/2026-07-01-preview) show how to create an `AKP` key, sign a message and verify the signature.
+
+Azure's [key protection rules](https://learn.microsoft.com/en-us/azure/key-vault/keys/about-keys) limit Standard vaults to software-protected keys. HSM-backed keys such as `AKP-HSM` require Premium in a vault. Managed HSM is a separate service for HSM-backed keys. Confirm ML-DSA availability for the target service and tier before testing.
+
+Acmebot stores ACME account keys separately. For certificate issuance, the Certificates API still needs to support an ML-DSA policy, CSR generation, chain merge and renewal.
 
 ## ACME directories
 
