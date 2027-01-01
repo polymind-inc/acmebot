@@ -1,5 +1,7 @@
 ﻿using System.Security.Claims;
 
+using Acmebot.Acme;
+using Acmebot.App.Acme;
 using Acmebot.App.Functions.Http;
 using Acmebot.App.Options;
 using Acmebot.App.Services;
@@ -45,6 +47,52 @@ public sealed class HttpAuthenticationTests
         };
 
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<StatusCodeResult>(result).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rollover_UnexpectedFailurePropagates(bool cleanupFailed)
+    {
+        Exception failure = new InvalidOperationException();
+        if (cleanupFailed)
+        {
+            failure = new AggregateException(failure, new Azure.RequestFailedException(500, "cleanup"));
+        }
+
+        Assert.Same(failure, await Record.ExceptionAsync(() => InvokeRolloverAsync(failure)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rollover_OperationalFailureReturnsSanitizedResponse(bool cleanupFailed)
+    {
+        Exception[] failures =
+        [
+            new AcmeProtocolException(System.Net.HttpStatusCode.BadRequest, "sensitive"),
+            new Azure.RequestFailedException(503, "sensitive"),
+            new HttpRequestException("sensitive")
+        ];
+
+        foreach (var failure in failures)
+        {
+            var result = await InvokeRolloverAsync(cleanupFailed ? new AggregateException(failure, new IOException()) : failure);
+            var response = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status502BadGateway, response.StatusCode);
+            Assert.DoesNotContain("sensitive", Assert.IsType<ProblemDetails>(response.Value).Detail);
+        }
+    }
+
+    private static async Task<IActionResult> InvokeRolloverAsync(Exception failure)
+    {
+        using var authentication = new AppServiceAuthenticationScope("true");
+        var context = CertificateTestSupport.CreateHttpContext();
+        context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("roles", "Acmebot.ManageAccount")], "aad"));
+        context.Request.Headers["X-Acmebot-Confirm"] = "ES384";
+        using var factory = new AcmeClientFactory(CertificateTestSupport.TestOptions, new CertificateTestSupport.ThrowingStateStore(), () => throw failure);
+        var function = new RolloverAccountKey(new HttpContextAccessor { HttpContext = context }, factory, NullLogger<RolloverAccountKey>.Instance);
+        return await function.HttpStart(context.Request);
     }
 
     [Fact]

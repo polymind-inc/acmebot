@@ -47,10 +47,27 @@ public partial class RolloverAccountKey(
             LogFailed(logger, caller, nameof(PreconditionException), StatusCodes.Status409Conflict);
             return Problem(ex.Message, statusCode: StatusCodes.Status409Conflict);
         }
-        catch (Exception ex)
+        catch (AcmeProtocolException ex)
+        {
+            return RolloverFailed(ex);
+        }
+        catch (Azure.RequestFailedException ex)
+        {
+            return RolloverFailed(ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            return RolloverFailed(ex);
+        }
+        // Rollover records the original failure first if releasing the lock also fails.
+        catch (AggregateException ex) when (ex.InnerException is AcmeProtocolException or Azure.RequestFailedException or HttpRequestException)
+        {
+            return RolloverFailed(ex.InnerException);
+        }
+
+        IActionResult RolloverFailed(Exception cause)
         {
             // Exception messages can contain CA responses or sensitive state.
-            var cause = ex is AggregateException { InnerException: { } inner } ? inner : ex;
             int? status = cause switch
             {
                 AcmeProtocolException acme => (int)acme.StatusCode,
