@@ -2,6 +2,7 @@
 
 Notes for contributors that go beyond the [architecture reference](../docs/reference/architecture.md).
 For the checks to apply when changing these flows, see [behavioral constraints](invariants.md).
+For ML-DSA dependencies and adoption requirements, see [post-quantum cryptography compatibility](pqc.md).
 
 ## DNS validation
 
