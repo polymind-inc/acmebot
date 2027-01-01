@@ -176,6 +176,8 @@ Before upgrading from v5.1.5 or earlier to v5.1.6 or later, allow in-progress ce
 
 The update flow asks for the existing Function App and package version. It deploys the `acmebot.zip` asset from GitHub Releases and does not recreate Key Vault, Storage, or monitoring resources.
 
+Updating the package preserves existing account keys and certificate policies. Upgrade every worker sharing an ACME account before changing its signing key. [Inventory existing keys and plan the P-384 migration](./migration-p384) separately from the package update.
+
 For Acmebot v4 deployments, use the migration flow instead. See [Migrating from v4 to v5](./migration-v5).
 
 ## Terraform

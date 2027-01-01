@@ -172,6 +172,8 @@ After the Function App starts:
 5. Renew a low-risk certificate or issue a test certificate from a staging ACME endpoint.
 6. Check Application Insights for startup errors, configuration validation failures, and DNS or Key Vault authorization failures.
 
+After verifying v5, [review the account and certificate keys](./migration-p384). Complete the application migration before starting a shared account key rollover. Rolling back the package cannot undo a key change accepted by the CA.
+
 ## Certificates Without a DNS Provider
 
 Some older v4 certificates may have only the `Issuer=Acmebot` and `Endpoint` tags, with no `DnsProvider` tag. Earlier versions could infer the provider during renewal and save it, so certificates that renewed through that path already have a provider recorded. Certificates that still lack it need a metadata update before v5 can renew them.

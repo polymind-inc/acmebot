@@ -126,6 +126,8 @@ Configuration precedence is:
 
 ### `account show`
 
+See [Migrating to P-384](../guide/migration-p384) for a workflow covering account and certificate keys.
+
 Shows the configured directory URL, CAA identities, and DNS-PERSIST-01 discovery metadata from `GET /api/account`. It accepts the global options and requires authentication, with no app role.
 
 ```bash

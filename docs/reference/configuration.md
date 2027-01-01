@@ -183,15 +183,23 @@ Acmebot uses the Google Cloud DNS read/write OAuth scope and ignores private man
 | --- | --- |
 | `Acmebot__UnitedDomains__ApiKey` | UnitedDomains API key sent in the `X-API-Key` header. |
 
+## Account and Certificate Keys
+
+Acmebot creates new ACME accounts with ES384. Existing accounts keep their saved signing key. Certificate issuance defaults to RSA 2048 in the dashboard and CLI. Selecting EC defaults to P-384. Each certificate keeps its Key Vault policy on renewal. There is no deployment-wide setting that rotates existing keys.
+
+See [Migrating to P-384](../guide/migration-p384) to inventory existing keys and choose between a policy update, reissuance and account rollover.
+
 ## Dashboard Authorization Setting
 
-Issue, manual renewal, and revoke operations can optionally require Microsoft Entra app roles.
+You can require Microsoft Entra app roles for issuance, policy updates, manual renewal and revocation.
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `Acmebot__RequireAppRoles` | `false` | When `true`, issue and manual renewal operations require `Acmebot.IssueCertificate`, and revoke operations require `Acmebot.RevokeCertificate`. |
+| `Acmebot__RequireAppRoles` | `false` | When `true`, issuance, policy updates and manual renewal require `Acmebot.IssueCertificate`. Revocation requires `Acmebot.RevokeCertificate` when enabled. |
 
 This value is read at startup, so restart the Function App after changing it.
+
+Account key rollover always requires [`Acmebot.ManageAccount`](./security#app-roles), regardless of this setting.
 
 ## Platform Settings
 
