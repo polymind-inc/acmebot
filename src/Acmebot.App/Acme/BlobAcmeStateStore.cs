@@ -60,6 +60,9 @@ internal sealed class BlobAcmeStateStore(BlobContainerClient containerClient, IO
         }
     }
 
+    public async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default)
+        => (await containerClient.GetBlobClient(CreateBlobName(path)).ExistsAsync(cancellationToken)).Value;
+
     public async Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
     {
         try

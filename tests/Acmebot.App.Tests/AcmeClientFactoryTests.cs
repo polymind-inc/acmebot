@@ -478,8 +478,102 @@ public sealed class AcmeClientFactoryTests
         Assert.Equal("ES384", (await factory.CreateClientAsync(token)).Signer.Algorithm);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rollover_DuringClientAcquisitionDoesNotPublishStaleSigner(bool cached)
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var backing = await CreateLegacyStoreAsync(state);
+        var reader = new ObservedStore(backing);
+        using var http = new HttpClient(new AccountHandler { SupportsRollover = true });
+        using var factory = CreateFactory(reader, http);
+        using var writer = CreateFactory(backing, http);
+        if (cached)
+        {
+            await factory.CreateClientAsync(token);
+        }
+
+        reader.PauseAt = cached ? PausePoint.BeforeProbe : PausePoint.AfterKeyRead;
+        var acquiring = factory.CreateClientAsync(token);
+        try
+        {
+            await reader.Paused.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            await writer.RolloverAsync(token);
+        }
+        finally
+        {
+            reader.Proceed.TrySetResult();
+        }
+
+        var current = await acquiring;
+        Assert.Equal("ES384", current.Account.Signer.Algorithm);
+        Assert.Same(current, await factory.CreateClientAsync(token));
+        await current.Client.GetAccountAsync(current.Account, token);
+    }
+
     [Fact]
-    public async Task CachedClients_ShareOverlappingKeyReadsButCheckAgainAfterCompletion()
+    public async Task CachedClients_DoNotReuseAnEarlierCallersNegativeCheck()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var backing = await CreateLegacyStoreAsync(state);
+        var reader = new ObservedStore(backing);
+        using var http = new HttpClient(new AccountHandler { SupportsRollover = true });
+        using var factory = CreateFactory(reader, http);
+        using var writer = CreateFactory(backing, http);
+        await factory.CreateClientAsync(token);
+
+        reader.PauseAt = PausePoint.AfterProbe;
+        var first = factory.CreateClientAsync(token);
+        try
+        {
+            await reader.Paused.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            await writer.RolloverAsync(token);
+            var second = await factory.CreateClientAsync(token).WaitAsync(TimeSpan.FromSeconds(5), token);
+            Assert.Equal("ES384", second.Signer.Algorithm);
+        }
+        finally
+        {
+            reader.Proceed.TrySetResult();
+        }
+
+        Assert.Equal("ES384", (await first).Signer.Algorithm);
+    }
+
+    [Fact]
+    public async Task CachedClients_WaitForAcceptedKeyToBeSaved()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var backing = await CreateLegacyStoreAsync(state);
+        var store = new ObservedStore(backing) { PauseAt = PausePoint.BeforeSave };
+        using var http = new HttpClient(new AccountHandler { SupportsRollover = true });
+        using var factory = CreateFactory(backing, http);
+        using var writer = CreateFactory(store, http);
+        await factory.CreateClientAsync(token);
+        var rollover = writer.RolloverAsync(token);
+        await store.Paused.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(token);
+        try
+        {
+            var waiting = factory.CreateClientAsync(cancelled.Token);
+            Assert.False(waiting.IsCompleted);
+            await cancelled.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        }
+        finally
+        {
+            store.Proceed.TrySetResult();
+        }
+
+        await rollover;
+        Assert.Equal("ES384", (await factory.CreateClientAsync(token)).Signer.Algorithm);
+    }
+
+    [Fact]
+    public async Task CachedClients_CheckForRolloverWithoutReadingPrivateKeys()
     {
         using var state = new TestStateDirectory();
         var token = TestContext.Current.CancellationToken;
@@ -487,47 +581,75 @@ public sealed class AcmeClientFactoryTests
         using var http = new HttpClient(new AccountHandler());
         using var factory = CreateFactory(store, http);
         var cached = await factory.CreateClientAsync(token);
-        store.Pause = true;
-        var first = factory.CreateClientAsync(token);
-        await store.Reading.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
-        var second = factory.CreateClientAsync(token);
-        store.Proceed.SetResult();
-        Assert.Same(cached, await first);
-        Assert.Same(cached, await second);
-        Assert.Equal(1, store.Reads);
         Assert.Same(cached, await factory.CreateClientAsync(token));
-        Assert.Equal(2, store.Reads);
+        Assert.Equal(1, store.KeyReads);
+        Assert.Equal(2, store.Probes);
     }
+
+    [Fact]
+    public async Task ReadPromotedKey_MissingKeyAndLockReleaseFailurePreservesBothErrors()
+    {
+        using var state = new TestStateDirectory();
+        var cleanup = new IOException("Release failed.");
+        var store = new LockDisposalStore(new FileSystemAcmeStateStore(state.Path), () => throw cleanup);
+        var failure = await Assert.ThrowsAsync<AggregateException>(() =>
+            AccountKeyRollover.ReadPromotedKeyAsync(store, TestContext.Current.CancellationToken));
+        Assert.Collection(failure.InnerExceptions,
+            error => Assert.IsType<PreconditionException>(error),
+            error => Assert.Same(cleanup, error));
+    }
+
+    private enum PausePoint { None, AfterKeyRead, BeforeProbe, AfterProbe, BeforeSave }
 
     private sealed class ObservedStore(IAcmeStateStore inner) : IAcmeStateStore
     {
         public Action? OnSave { get; init; }
-        public bool Pause { get; set; }
-        public int Reads;
-        public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public PausePoint PauseAt { get; set; }
+        public int KeyReads;
+        public int Probes;
+
+        public async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default)
+        {
+            await PauseOnceAsync(PausePoint.BeforeProbe, cancellationToken);
+            Interlocked.Increment(ref Probes);
+            var exists = await inner.ExistsAsync(path, cancellationToken);
+            await PauseOnceAsync(PausePoint.AfterProbe, cancellationToken);
+            return exists;
+        }
+
+        private async Task PauseOnceAsync(PausePoint point, CancellationToken token)
+        {
+            if (PauseAt == point && Paused.TrySetResult())
+            {
+                await Proceed.Task.WaitAsync(token);
+            }
+        }
+
+        public TaskCompletionSource Paused { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Proceed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task<IAcmeStateStoreLock> AcquireLockAsync(CancellationToken cancellationToken = default) => inner.AcquireLockAsync(cancellationToken);
 
         public async Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
         {
-            if (Pause && path == "account_key.json")
+            var result = await inner.LoadAsync<TState>(path, cancellationToken);
+            if (path == "account_key.json")
             {
-                Interlocked.Increment(ref Reads);
-                Reading.TrySetResult();
-                await Proceed.Task.WaitAsync(cancellationToken);
+                Interlocked.Increment(ref KeyReads);
+                await PauseOnceAsync(PausePoint.AfterKeyRead, cancellationToken);
             }
 
-            return await inner.LoadAsync<TState>(path, cancellationToken);
+            return result;
         }
 
         public Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default) => inner.TryCreateAsync(value, path, cancellationToken);
 
-        public Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default)
+        public async Task SaveAsync<TState>(TState value, string path, CancellationToken cancellationToken = default)
         {
             OnSave?.Invoke();
+            await PauseOnceAsync(PausePoint.BeforeSave, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            return inner.SaveAsync(value, path, cancellationToken);
+            await inner.SaveAsync(value, path, cancellationToken);
         }
     }
 

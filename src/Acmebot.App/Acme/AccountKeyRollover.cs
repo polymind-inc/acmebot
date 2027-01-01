@@ -5,7 +5,7 @@ namespace Acmebot.App.Acme;
 
 internal static class AccountKeyRollover
 {
-    private const string CandidatePath = "account_key_rollover.json";
+    internal const string CandidatePath = "account_key_rollover.json";
 
     private sealed class Candidate
     {
@@ -26,13 +26,30 @@ internal static class AccountKeyRollover
             candidate.PreviousThumbprint == context.Signer.GetThumbprint();
     }
 
-    public static async Task RunAsync(IAcmeStateStore store, AcmeClient client, CancellationToken cancellationToken)
+    public static Task RunAsync(IAcmeStateStore store, AcmeClient client, CancellationToken cancellationToken)
+        => WithLockAsync(store, token => RolloverUnderLockAsync(store, client, token), cancellationToken);
+
+    internal static async Task<AccountKey?> ReadPromotedKeyAsync(IAcmeStateStore store, CancellationToken cancellationToken)
+    {
+        // Wait for the writer to finish. A candidate alone cannot prove CA acceptance.
+        AccountKey? key = null;
+        await WithLockAsync(store, async token =>
+        {
+            key = await store.LoadAsync<AccountKey>("account_key.json", token)
+                ?? throw new PreconditionException("The ACME account exists, but its private key could not be found.");
+            token.ThrowIfCancellationRequested();
+        }, cancellationToken);
+
+        return key?.KeyType == "ES384" ? key : null;
+    }
+
+    private static async Task WithLockAsync(IAcmeStateStore store, Func<CancellationToken, Task> operation, CancellationToken cancellationToken)
     {
         var stateLock = await store.AcquireLockAsync(cancellationToken);
         Exception? failure = null;
         try
         {
-            await RolloverUnderLockAsync(store, client, stateLock.CancellationToken);
+            await operation(stateLock.CancellationToken);
         }
         catch (Exception ex)
         {

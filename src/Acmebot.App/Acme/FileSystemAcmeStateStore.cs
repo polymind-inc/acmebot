@@ -52,6 +52,21 @@ internal sealed partial class FileSystemAcmeStateStore : IAcmeStateStore
         }
     }
 
+    public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            // File.Exists also returns false for access errors. Only absence is safe here.
+            _ = File.GetAttributes(ResolveStateFullPath(path));
+            return Task.FromResult(true);
+        }
+        catch (FileNotFoundException)
+        {
+            return Task.FromResult(false);
+        }
+    }
+
     public async Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
     {
         var fullPath = ResolveStateFullPath(path);
