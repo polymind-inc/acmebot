@@ -125,6 +125,8 @@ Custom tags are written to the Key Vault certificate. The `Acmebot` tag is reser
 
 ## Change the Key for Future Renewals
 
+For a deployment-wide inventory, reissuance with key reuse enabled and endpoint verification, see [Migrating to P-384](./migration-p384).
+
 Open a managed certificate and select the pencil icon beside **Key**. Choose a key type and size or curve, then select **Save**.
 
 The new policy applies to the next manual or automatic renewal. Saving leaves the current certificate and renewal schedule unchanged. The **Key** field in the list and details shows the current certificate's public key. After switching from P-256 to P-384, it shows **EC P-256** with **Next renewal: EC P-384** until renewal succeeds. It then shows only **EC P-384**.

@@ -35,6 +35,7 @@ const guideSidebar = [
     text: "Operate",
     items: [
       { text: "Dashboard", link: "/guide/dashboard" },
+      { text: "Migrating to P-384", link: "/guide/migration-p384" },
       { text: "Operations", link: "/guide/operations" },
       { text: "Shorter Certificate Lifetimes", link: "/guide/certificate-lifetimes" },
       { text: "Troubleshooting", link: "/guide/troubleshooting" },

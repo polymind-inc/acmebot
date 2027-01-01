@@ -32,7 +32,7 @@ Then assign these roles in the application registration:
 
 | Role | Allows |
 | --- | --- |
-| `Acmebot.IssueCertificate` | Issue and manually renew certificates. |
+| `Acmebot.IssueCertificate` | Issue certificates, update key policies and manually renew certificates. |
 | `Acmebot.RevokeCertificate` | Revoke certificates. |
 | `Acmebot.ManageAccount` | Switch the shared ACME account key to P-384. |
 
