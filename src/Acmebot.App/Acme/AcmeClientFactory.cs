@@ -52,7 +52,7 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_clientContext.Signer.Algorithm != "ES384" &&
-                await AccountKeyRollover.ReadPromotedKeyAsync(stateStore, cancellationToken) is { } promoted)
+                await AccountKeyRollover.ReadPromotedKeyAsync(stateStore, _clientContext.Account, cancellationToken) is { } promoted)
             {
                 var account = AccountDetails.FromAccountHandle(_clientContext.Account);
                 var updated = await InitializeClientAsync(account, promoted, cancellationToken);
@@ -141,6 +141,11 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
                 }
 
                 signer = accountKey.GenerateSigner();
+                if (account is null || signer.Algorithm == "ES384")
+                {
+                    await AccountKeyRollover.ValidateStoredKeyAsync(stateStore, account, accountKey, signer, stateCancellationToken);
+                }
+
                 client = _createClient();
 
                 var directory = await client.GetDirectoryAsync(stateCancellationToken);

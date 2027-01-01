@@ -31,7 +31,9 @@ Explicit ES384 migration takes the same host lock. A create-only `account_key_ro
 
 Before handing out a legacy signer, including on first use, the factory checks for the create-only candidate using file attributes or Blob metadata. Each caller makes its own check outside the local lock. Absence means the operation can proceed at that point. A rollover starting later can overlap that operation, so stop new work and let running orders finish before switching keys.
 
-When the candidate exists, the reader waits for the same host lock as the writer and reads the active key under that lock. Only a persisted ES384 key replaces the cached signer. A candidate with the old active key can indicate an interrupted migration and requires administrative recovery. The factory retains the old context until disposal for outstanding borrowers. Once a worker has ES384 it skips further checks.
+When a legacy worker finds a candidate, it reads the account, active key and candidate under the same host lock as the writer. The account URL and previous signer thumbprint must match the cached account. Before publishing an ES384 signer, the worker also verifies that its public key thumbprint matches the candidate. On startup and on repeated rollover requests, an existing ES384 key must match the saved candidate and account URL if a candidate exists. Accounts created directly with ES384 have no candidate.
+
+A candidate with the old active key can indicate an interrupted migration and requires administrative recovery. The factory retains the old context until disposal for outstanding borrowers. Once a worker has validated and cached ES384 it skips further checks.
 
 Once the CA accepts the candidate or confirms its account URL, promotion uses a separate 15-second timeout so request or lease cancellation cannot interrupt the local save.
 

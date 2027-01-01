@@ -29,18 +29,69 @@ internal static class AccountKeyRollover
     public static Task RunAsync(IAcmeStateStore store, AcmeClient client, CancellationToken cancellationToken)
         => WithLockAsync(store, token => RolloverUnderLockAsync(store, client, token), cancellationToken);
 
-    internal static async Task<AccountKey?> ReadPromotedKeyAsync(IAcmeStateStore store, CancellationToken cancellationToken)
+    private static PreconditionException InconsistentState()
+        => new("The account and signing key do not match the saved rollover. Check the account state before retrying.");
+
+    private static void ValidatePromotedKey(Candidate candidate, Uri accountUrl, AccountKey key, AcmeSigner signer)
+    {
+        if (candidate.AccountUrl != accountUrl.OriginalString || candidate.Key?.KeyType != "ES384" ||
+            key.KeyType != "ES384" || signer.Algorithm != "ES384")
+        {
+            throw InconsistentState();
+        }
+
+        using var expected = candidate.Key.GenerateSigner();
+        if (expected.Algorithm != "ES384" || expected.GetThumbprint() != signer.GetThumbprint())
+        {
+            throw InconsistentState();
+        }
+    }
+
+    internal static async Task ValidateStoredKeyAsync(IAcmeStateStore store, AccountDetails? account, AccountKey key,
+        AcmeSigner signer, CancellationToken token)
+    {
+        // Accounts registered directly with ES384 have no rollover candidate.
+        if (!await store.ExistsAsync(CandidatePath, token))
+        {
+            return;
+        }
+
+        var candidate = await store.LoadAsync<Candidate>(CandidatePath, token) ?? throw InconsistentState();
+        ValidatePromotedKey(candidate, account?.Kid ?? throw InconsistentState(), key, signer);
+    }
+
+    internal static async Task<AccountKey?> ReadPromotedKeyAsync(IAcmeStateStore store, AcmeAccountHandle previous, CancellationToken cancellationToken)
     {
         // Wait for the writer to finish. A candidate alone cannot prove CA acceptance.
-        AccountKey? key = null;
+        AccountKey? promoted = null;
         await WithLockAsync(store, async token =>
         {
-            key = await store.LoadAsync<AccountKey>("account_key.json", token)
+            var key = await store.LoadAsync<AccountKey>("account_key.json", token)
                 ?? throw new PreconditionException("The ACME account exists, but its private key could not be found.");
+            var account = await store.LoadAsync<AccountDetails>("account.json", token);
+            var candidate = await store.LoadAsync<Candidate>(CandidatePath, token) ?? throw InconsistentState();
+            if (account?.Kid?.OriginalString != previous.AccountUrl.OriginalString ||
+                candidate.AccountUrl != previous.AccountUrl.OriginalString ||
+                candidate.PreviousThumbprint != previous.Signer.GetThumbprint())
+            {
+                throw InconsistentState();
+            }
+
+            using var signer = key.GenerateSigner();
+            if (signer.Algorithm == "ES384")
+            {
+                ValidatePromotedKey(candidate, previous.AccountUrl, key, signer);
+                promoted = key;
+            }
+            else if (key.KeyType == "ES384" || signer.GetThumbprint() != candidate.PreviousThumbprint)
+            {
+                throw InconsistentState();
+            }
+
             token.ThrowIfCancellationRequested();
         }, cancellationToken);
 
-        return key?.KeyType == "ES384" ? key : null;
+        return promoted;
     }
 
     private static async Task WithLockAsync(IAcmeStateStore store, Func<CancellationToken, Task> operation, CancellationToken cancellationToken)
@@ -81,6 +132,7 @@ internal static class AccountKeyRollover
         using var signer = current.GenerateSigner();
         if (signer.Algorithm == "ES384")
         {
+            await ValidateStoredKeyAsync(store, account, current, signer, token);
             return;
         }
 

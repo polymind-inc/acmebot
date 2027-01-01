@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 
 using Acmebot.Acme;
+using Acmebot.Acme.Models;
 using Acmebot.App.Acme;
 using Acmebot.App.Options;
 
@@ -373,13 +374,70 @@ public sealed class AcmeClientFactoryTests
         var original = await factory.CreateClientAsync(token);
         await factory.RolloverAsync(token);
 
-        // Simulate a worker loading an unrelated ES384 key for the same account.
-        await store.SaveAsync(AccountKey.CreateDefault(), "account_key.json", token);
-        var updated = await factory.CreateClientAsync(token);
-        Assert.Equal(original.Account.AccountUrl, updated.Account.AccountUrl);
-        Assert.Equal("ES384", updated.Signer.Algorithm);
-        var error = await Assert.ThrowsAsync<AcmeProtocolException>(() => updated.Client.GetAccountAsync(updated.Account, token));
+        // Exercise the simulated CA independently of local state validation.
+        using var unrelated = AccountKey.CreateDefault().GenerateSigner();
+        var account = AccountDetails.FromAccountHandle(original.Account).ToAccountHandle(unrelated);
+        var error = await Assert.ThrowsAsync<AcmeProtocolException>(() => original.Client.GetAccountAsync(account, token));
         Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("account_key.json")]
+    [InlineData("account.json")]
+    [InlineData("account_key_rollover.json")]
+    public async Task Rollover_InconsistentStateIsRejectedBeforePublishingSigner(string path)
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        using var handler = new AccountHandler { SupportsRollover = true };
+        using var http = new HttpClient(handler);
+        using var cached = CreateFactory(store, http);
+        var original = await cached.CreateClientAsync(token);
+        await cached.RolloverAsync(token);
+
+        var file = Path.Join(state.Path, path);
+        var valid = await File.ReadAllTextAsync(file, token);
+        if (path == "account_key.json")
+        {
+            await store.SaveAsync(AccountKey.CreateDefault(), path, token);
+        }
+        else
+        {
+            var wrongAccount = valid.Replace(original.Account.AccountUrl.OriginalString, "https://acme.example/accounts/2", StringComparison.Ordinal);
+            await File.WriteAllTextAsync(file, wrongAccount, token);
+        }
+
+        using var restarted = CreateFactory(store, http);
+        await Assert.ThrowsAsync<PreconditionException>(() => cached.CreateClientAsync(token));
+        await Assert.ThrowsAsync<PreconditionException>(() => restarted.CreateClientAsync(token));
+        await Assert.ThrowsAsync<PreconditionException>(() => restarted.RolloverAsync(token));
+        Assert.Equal(1, handler.Changes);
+
+        await File.WriteAllTextAsync(file, valid, token);
+        foreach (var factory in new[] { cached, restarted })
+        {
+            var updated = await factory.CreateClientAsync(token);
+            await updated.Client.GetAccountAsync(updated.Account, token);
+        }
+    }
+
+    [Fact]
+    public async Task Rollover_RejectsCandidateBoundToDifferentPreviousSigner()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        using var http = new HttpClient(new AccountHandler { SupportsRollover = true });
+        using var factory = CreateFactory(store, http);
+        var original = await factory.CreateClientAsync(token);
+        await factory.RolloverAsync(token);
+
+        var path = Path.Join(state.Path, AccountKeyRollover.CandidatePath);
+        var valid = await File.ReadAllTextAsync(path, token);
+        var unrelated = valid.Replace(original.Signer.GetThumbprint(), "different", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(path, unrelated, token);
+        await Assert.ThrowsAsync<PreconditionException>(() => factory.CreateClientAsync(token));
     }
 
     [Fact]
@@ -612,8 +670,15 @@ public sealed class AcmeClientFactoryTests
         using var state = new TestStateDirectory();
         var cleanup = new IOException("Release failed.");
         var store = new LockDisposalStore(new FileSystemAcmeStateStore(state.Path), () => throw cleanup);
+        using var signer = AccountKey.CreateDefault().GenerateSigner();
+        var previous = new AcmeAccountHandle
+        {
+            AccountUrl = new Uri("https://acme.example/accounts/1"),
+            Account = new AcmeAccountResource { Status = AcmeAccountStatuses.Valid },
+            Signer = signer
+        };
         var failure = await Assert.ThrowsAsync<AggregateException>(() =>
-            AccountKeyRollover.ReadPromotedKeyAsync(store, TestContext.Current.CancellationToken));
+            AccountKeyRollover.ReadPromotedKeyAsync(store, previous, TestContext.Current.CancellationToken));
         Assert.Collection(failure.InnerExceptions,
             error => Assert.IsType<PreconditionException>(error),
             error => Assert.Same(cleanup, error));
