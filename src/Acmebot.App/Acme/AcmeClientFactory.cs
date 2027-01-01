@@ -21,17 +21,15 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
     internal AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeStateStore stateStore, Func<AcmeClient> createClient)
         : this(options, stateStore) => _createClient = createClient;
 
-    public Task<AcmeClientContext> CreateClientAsync(CancellationToken cancellationToken = default)
-        => GetContextAsync(forAccountInfo: false, cancellationToken);
+    public async Task<AcmeClientContext> CreateClientAsync(CancellationToken cancellationToken = default)
+        => (await GetContextAsync(AccountAccess.Operation, cancellationToken)).Context;
 
-    // Recovery must remain accessible even when the CA has already retired the old key.
-    internal Task<AcmeClientContext> GetAccountInfoContextAsync(CancellationToken cancellationToken)
-        => GetContextAsync(forAccountInfo: true, cancellationToken);
+    internal Task<(AcmeClientContext Context, bool Pending)> GetAccountInfoContextAsync(CancellationToken cancellationToken)
+        => GetContextAsync(AccountAccess.AccountInfo, cancellationToken);
 
-    private async Task<AcmeClientContext> GetContextAsync(bool forAccountInfo, CancellationToken cancellationToken)
+    private async Task<(AcmeClientContext Context, bool Pending)> GetContextAsync(AccountAccess access, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-
         AcmeClientContext context;
         await _clientContextLock.WaitAsync(cancellationToken);
         try
@@ -44,41 +42,38 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
             _clientContextLock.Release();
         }
 
-        // The candidate is created before keyChange and retained after promotion.
-        // Each borrower checks for itself, including the first one after initialization.
-        if (context.Signer.Algorithm == "ES384" ||
-            !await stateStore.ExistsAsync(AccountKeyRollover.CandidatePath, cancellationToken))
+        if (!await AccountKeyRollover.NeedsRefreshAsync(stateStore, context, cancellationToken))
         {
-            // Another borrower may already have published the terminal context
-            // while this caller was waiting for its storage response.
-            return _clientContext;
+            // A concurrent borrower may have published the terminal context during the probe.
+            return (_clientContext, false);
         }
 
         await _clientContextLock.WaitAsync(cancellationToken);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_clientContext.Signer.Algorithm != "ES384" &&
-                await AccountKeyRollover.ReadPromotedKeyAsync(stateStore, _clientContext.Account,
-                    forAccountInfo ? null : _clientContext.Client, cancellationToken) is { } promoted)
+            if (context != _clientContext)
             {
-                var account = AccountDetails.FromAccountHandle(_clientContext.Account);
-                var updated = await InitializeClientAsync(account, promoted, cancellationToken);
-                // Earlier borrowers may still use the previous context.
-                _previousContext = _clientContext;
-                _clientContext = updated;
+                return (_clientContext, false);
             }
 
-            return _clientContext;
+            var snapshot = await AccountKeyRollover.RefreshAsync(stateStore, context, access, cancellationToken);
+            if (snapshot.State == AccountKeyState.Pending)
+            {
+                return (context, true);
+            }
+
+            var updated = await CreateClientCoreAsync(cancellationToken, snapshot);
+            // Earlier borrowers may still use the previous context.
+            _previousContext = context;
+            _clientContext = updated;
+            return (updated, false);
         }
         finally
         {
             _clientContextLock.Release();
         }
     }
-
-    internal Task<bool> IsRolloverPendingAsync(AcmeClientContext context, CancellationToken token)
-        => AccountKeyRollover.IsPendingAsync(stateStore, context, token);
 
     public void Dispose()
     {
@@ -99,15 +94,12 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
         return await AccountKeyRollover.RunAsync(stateStore, client, cancellationToken);
     }
 
-    private async Task<AcmeClientContext> CreateClientCoreAsync(CancellationToken cancellationToken)
+    private async Task<AcmeClientContext> CreateClientCoreAsync(CancellationToken cancellationToken, AccountKeySnapshot? snapshot = null)
     {
-        var account = await stateStore.LoadAsync<AccountDetails>("account.json", cancellationToken);
-        var accountKey = await stateStore.LoadAsync<AccountKey>("account_key.json", cancellationToken);
-        return await InitializeClientAsync(account, accountKey, cancellationToken);
-    }
+        var (account, accountKey) = snapshot is null
+            ? await AccountKeySnapshot.ReadAccountAsync(stateStore, cancellationToken)
+            : (snapshot.Account, snapshot.ActiveKey);
 
-    private async Task<AcmeClientContext> InitializeClientAsync(AccountDetails? account, AccountKey? accountKey, CancellationToken cancellationToken)
-    {
         AcmeSigner? signer = null;
         AcmeClient? client = null;
 
@@ -130,8 +122,7 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
                 if (stateLock is not null)
                 {
                     // Another worker may have initialized state while this worker was waiting.
-                    account = await stateStore.LoadAsync<AccountDetails>("account.json", stateCancellationToken);
-                    accountKey = await stateStore.LoadAsync<AccountKey>("account_key.json", stateCancellationToken);
+                    (account, accountKey) = await AccountKeySnapshot.ReadAccountAsync(stateStore, stateCancellationToken);
                 }
 
                 var contacts = GetContacts();
@@ -149,9 +140,9 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
                 }
 
                 signer = accountKey.GenerateSigner();
-                if (account is null || signer.Algorithm == "ES384")
+                if (snapshot is null)
                 {
-                    await AccountKeyRollover.ValidateStoredKeyAsync(stateStore, account, accountKey, signer, stateCancellationToken);
+                    await AccountKeySnapshot.ValidateInitialAsync(stateStore, account, accountKey, signer, stateCancellationToken);
                 }
 
                 client = _createClient();

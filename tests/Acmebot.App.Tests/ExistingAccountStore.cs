@@ -9,7 +9,7 @@ internal sealed class ExistingAccountStore : IAcmeStateStore
 
     public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
     {
-        if (path == AccountKeyRollover.CandidatePath)
+        if (path == AccountKeySnapshot.CandidatePath)
         {
             return Task.FromResult(default(TState));
         }

@@ -47,57 +47,28 @@ public partial class RolloverAccountKey(
             LogFailed(logger, caller, nameof(PreconditionException), StatusCodes.Status409Conflict);
             return Problem(ex.Message, statusCode: StatusCodes.Status409Conflict);
         }
-        catch (AcmeProtocolException ex)
+        catch (Exception ex) when (ClassifyFailure(ex, req.HttpContext.RequestAborted) is { } failure)
         {
-            return RolloverFailed(ex);
-        }
-        catch (Azure.RequestFailedException ex)
-        {
-            return RolloverFailed(ex);
-        }
-        catch (HttpRequestException ex)
-        {
-            return RolloverFailed(ex);
-        }
-        catch (IOException ex)
-        {
-            return RolloverFailed(ex);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            return RolloverFailed(ex);
-        }
-        catch (TimeoutException ex)
-        {
-            return RolloverFailed(ex);
-        }
-        catch (OperationCanceledException ex) when (!req.HttpContext.RequestAborted.IsCancellationRequested)
-        {
-            return RolloverFailed(ex);
-        }
-        // Rollover records the original failure first if releasing the lock also fails.
-        catch (AggregateException ex) when (
-            ex.InnerException is AcmeProtocolException or Azure.RequestFailedException or HttpRequestException
-                or IOException or UnauthorizedAccessException or TimeoutException ||
-            ex.InnerException is OperationCanceledException && !req.HttpContext.RequestAborted.IsCancellationRequested)
-        {
-            return RolloverFailed(ex.InnerException);
-        }
-
-        IActionResult RolloverFailed(Exception cause)
-        {
-            // Exception messages can contain CA responses or sensitive state.
-            int? status = cause switch
-            {
-                AcmeProtocolException acme => (int)acme.StatusCode,
-                Azure.RequestFailedException storage => storage.Status,
-                HttpRequestException http => (int?)http.StatusCode,
-                _ => null
-            };
-            LogFailed(logger, caller, cause.GetType().Name, status);
+            LogFailed(logger, caller, failure.Type, failure.Status);
             return Problem("Could not confirm account key rollover. Keep all account files and retry the rollover. If it still fails, check storage and CA support for ES384.",
                 statusCode: StatusCodes.Status502BadGateway);
         }
+    }
+
+    private static (string Type, int? Status)? ClassifyFailure(Exception exception, CancellationToken requestAborted)
+    {
+        // If lock cleanup also failed, classify only the original operation.
+        // Do not log exception messages, which can include sensitive data.
+        var cause = exception is AggregateException aggregate ? aggregate.InnerException : exception;
+        return cause switch
+        {
+            AcmeProtocolException acme => (acme.GetType().Name, (int)acme.StatusCode),
+            Azure.RequestFailedException storage => (storage.GetType().Name, storage.Status),
+            HttpRequestException http => (http.GetType().Name, (int?)http.StatusCode),
+            IOException or UnauthorizedAccessException or TimeoutException => (cause.GetType().Name, null),
+            OperationCanceledException when !requestAborted.IsCancellationRequested => (cause.GetType().Name, null),
+            _ => null
+        };
     }
 
     [LoggerMessage(LogLevel.Information, "ACME account rollover request completed for ES384. Caller: {Caller}")]

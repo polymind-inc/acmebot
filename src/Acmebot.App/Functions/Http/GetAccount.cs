@@ -31,9 +31,8 @@ public class GetAccount(
         }
 
         var token = req.HttpContext.RequestAborted;
-        var acmeContext = await acmeClientFactory.GetAccountInfoContextAsync(token);
+        var (acmeContext, pending) = await acmeClientFactory.GetAccountInfoContextAsync(token);
         var directory = await acmeContext.Client.RefreshDirectoryAsync(token);
-        var pending = await acmeClientFactory.IsRolloverPendingAsync(acmeContext, token);
 
         req.HttpContext.Response.Headers.CacheControl = "no-store";
         return Ok(CreateAccountItem(acmeContext, _directoryUrl, AppRoleService.CanRolloverAccountKey(User), directory, pending));

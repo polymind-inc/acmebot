@@ -6,7 +6,6 @@ using System.Text;
 using System.Text.Json;
 
 using Acmebot.Acme;
-using Acmebot.Acme.Models;
 using Acmebot.App.Acme;
 using Acmebot.App.Options;
 
@@ -433,7 +432,7 @@ public sealed class AcmeClientFactoryTests
         var original = await factory.CreateClientAsync(token);
         await factory.RolloverAsync(token);
 
-        var path = Path.Join(state.Path, AccountKeyRollover.CandidatePath);
+        var path = Path.Join(state.Path, AccountKeySnapshot.CandidatePath);
         var valid = await File.ReadAllTextAsync(path, token);
         var unrelated = valid.Replace(original.Signer.GetThumbprint(), "different", StringComparison.Ordinal);
         await File.WriteAllTextAsync(path, unrelated, token);
@@ -510,7 +509,7 @@ public sealed class AcmeClientFactoryTests
         await Assert.ThrowsAsync<AcmeProtocolException>(() => factory.RolloverAsync(token));
         await Assert.ThrowsAsync<PreconditionException>(() => factory.CreateClientAsync(token));
         var info = await factory.GetAccountInfoContextAsync(token);
-        Assert.True(await factory.IsRolloverPendingAsync(info, token));
+        Assert.True(info.Pending);
         Assert.Equal("ES384", await factory.RolloverAsync(token));
         Assert.Equal("ES384", await factory.RolloverAsync(token));
         Assert.Equal(1, handler.Changes);
@@ -546,25 +545,25 @@ public sealed class AcmeClientFactoryTests
         using var first = CreateFactory(new FailingAccountStore(store, "account_key.json"), http);
         await Assert.ThrowsAsync<IOException>(() => first.RolloverAsync(token));
         await Assert.ThrowsAsync<PreconditionException>(() => first.CreateClientAsync(token));
-        var old = await first.GetAccountInfoContextAsync(token);
+        var (old, _) = await first.GetAccountInfoContextAsync(token);
         Assert.Equal("ES256", old.Signer.Algorithm);
 
         handler.SupportsRollover = false;
         using var retry = CreateFactory(store, http);
         var restarted = await retry.GetAccountInfoContextAsync(token);
-        Assert.Null(restarted.Directory.KeyChange);
-        Assert.True(await retry.IsRolloverPendingAsync(restarted, token));
+        Assert.Null(restarted.Context.Directory.KeyChange);
+        Assert.True(restarted.Pending);
         if (matches)
         {
             await retry.RolloverAsync(token);
             Assert.Equal("ES384", (await first.CreateClientAsync(token)).Signer.Algorithm);
-            Assert.False(await retry.IsRolloverPendingAsync(await retry.CreateClientAsync(token), token));
+            Assert.False((await retry.GetAccountInfoContextAsync(token)).Pending);
         }
         else
         {
             await Assert.ThrowsAsync<PreconditionException>(() => retry.RolloverAsync(token));
             await Assert.ThrowsAsync<PreconditionException>(() => retry.CreateClientAsync(token));
-            Assert.Equal(old.Signer.GetThumbprint(), (await retry.GetAccountInfoContextAsync(token)).Signer.GetThumbprint());
+            Assert.Equal(old.Signer.GetThumbprint(), (await retry.GetAccountInfoContextAsync(token)).Context.Signer.GetThumbprint());
         }
 
         Assert.Equal(1, handler.Changes);
@@ -698,20 +697,81 @@ public sealed class AcmeClientFactoryTests
     }
 
     [Fact]
-    public async Task ReadPromotedKey_MissingKeyAndLockReleaseFailurePreservesBothErrors()
+    public async Task Snapshot_DerivesStateFromExistingFilesWithoutWritingAStateField()
     {
         using var state = new TestStateDirectory();
-        var cleanup = new IOException("Release failed.");
-        var store = new LockDisposalStore(new FileSystemAcmeStateStore(state.Path), () => throw cleanup);
-        using var signer = AccountKey.CreateDefault().GenerateSigner();
-        var previous = new AcmeAccountHandle
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        await using var stateLock = await store.AcquireLockAsync(token);
+        var legacy = await AccountKeySnapshot.LoadAsync(store, token);
+        Assert.Equal(AccountKeyState.Legacy, legacy.State);
+        Assert.Null(legacy.CandidateKey);
+
+        using var previous = legacy.ActiveKey.GenerateSigner();
+        var next = AccountKey.CreateDefault();
+        var original = JsonSerializer.Serialize(new
         {
-            AccountUrl = new Uri("https://acme.example/accounts/1"),
-            Account = new AcmeAccountResource { Status = AcmeAccountStatuses.Valid },
-            Signer = signer
-        };
+            AccountUrl = legacy.Account.Kid.OriginalString,
+            PreviousThumbprint = previous.GetThumbprint(),
+            Key = next
+        });
+        var path = Path.Join(state.Path, "account_key_rollover.json");
+        await File.WriteAllTextAsync(path, original, token);
+        var pending = await AccountKeySnapshot.LoadAsync(store, token);
+        Assert.Equal(AccountKeyState.Pending, pending.State);
+        Assert.NotNull(pending.CandidateKey);
+
+        await store.SaveAsync(next, "account_key.json", token);
+        var completed = await AccountKeySnapshot.LoadAsync(store, token);
+        Assert.Equal(AccountKeyState.Completed, completed.State);
+        Assert.True(original == await File.ReadAllTextAsync(path, token));
+    }
+
+    [Fact]
+    public async Task AccountInfo_ReadsCandidateOncePerTransitionAndSkipsChecksAfterPromotion()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var backing = await CreateLegacyStoreAsync(state);
+        var reader = new ObservedStore(backing);
+        using var handler = new AccountHandler { SupportsRollover = true, Interrupt = true, Accepted = true };
+        using var http = new HttpClient(handler);
+        using var factory = CreateFactory(reader, http);
+        using var writer = CreateFactory(backing, http);
+
+        var legacy = await factory.GetAccountInfoContextAsync(token);
+        Assert.False(legacy.Pending);
+        Assert.Equal(0, reader.CandidateReads);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => writer.RolloverAsync(token));
+        var pending = await factory.GetAccountInfoContextAsync(token);
+        Assert.True(pending.Pending);
+        Assert.Equal(1, reader.CandidateReads);
+        Assert.Equal(0, handler.LegacyChecks);
+
+        await writer.RolloverAsync(token);
+        var completed = await factory.GetAccountInfoContextAsync(token);
+        Assert.False(completed.Pending);
+        Assert.Equal("ES384", completed.Context.Signer.Algorithm);
+        Assert.Same(completed.Context, await factory.CreateClientAsync(token));
+        Assert.Equal(2, reader.CandidateReads);
+        Assert.Equal(3, reader.KeyReads);
+        Assert.Equal(3, reader.Probes);
+    }
+
+    [Fact]
+    public async Task Refresh_MissingKeyAndLockReleaseFailurePreservesBothErrors()
+    {
+        using var state = new TestStateDirectory();
+        using var missing = new TestStateDirectory();
+        using var http = new HttpClient(new AccountHandler());
+        using var factory = CreateFactory(await CreateLegacyStoreAsync(state), http);
+        var token = TestContext.Current.CancellationToken;
+        var previous = await factory.CreateClientAsync(token);
+        var cleanup = new IOException("Release failed.");
+        var store = new LockDisposalStore(new FileSystemAcmeStateStore(missing.Path), () => throw cleanup);
         var failure = await Assert.ThrowsAsync<AggregateException>(() =>
-            AccountKeyRollover.ReadPromotedKeyAsync(store, previous, verificationClient: null, TestContext.Current.CancellationToken));
+            AccountKeyRollover.RefreshAsync(store, previous, AccountAccess.AccountInfo, token));
         Assert.Collection(failure.InnerExceptions,
             error => Assert.IsType<PreconditionException>(error),
             error => Assert.Same(cleanup, error));
@@ -723,6 +783,7 @@ public sealed class AcmeClientFactoryTests
     {
         public Action? OnSave { get; init; }
         public PausePoint PauseAt { get; set; }
+        public int CandidateReads;
         public int KeyReads;
         public int Probes;
 
@@ -751,6 +812,10 @@ public sealed class AcmeClientFactoryTests
         public async Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
         {
             var result = await inner.LoadAsync<TState>(path, cancellationToken);
+            if (path == AccountKeySnapshot.CandidatePath)
+            {
+                Interlocked.Increment(ref CandidateReads);
+            }
             if (path == "account_key.json")
             {
                 Interlocked.Increment(ref KeyReads);
@@ -786,7 +851,7 @@ public sealed class AcmeClientFactoryTests
         var directory = await context.Client.RefreshDirectoryAsync(token);
         var item = Functions.Http.GetAccount.CreateAccountItem(context, new Uri("https://acme.example/directory"), directory: directory);
         Assert.True(item.KeyChangeSupported);
-        Assert.False(await factory.IsRolloverPendingAsync(context, token));
+        Assert.False((await factory.GetAccountInfoContextAsync(token)).Pending);
     }
 
     private sealed class TestStateDirectory : IDisposable
