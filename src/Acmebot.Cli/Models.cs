@@ -2,10 +2,21 @@
 
 namespace Acmebot.Cli;
 
+internal sealed record RolloverResult([property: JsonPropertyName("signingAlgorithm")] string SigningAlgorithm);
+
 internal sealed class AccountItem
 {
     [JsonPropertyName("directoryUrl")]
     public required Uri DirectoryUrl { get; set; }
+
+    [JsonPropertyName("keyChangeSupported")]
+    public bool? KeyChangeSupported { get; set; }
+
+    [JsonPropertyName("rolloverPending")]
+    public bool? RolloverPending { get; set; }
+
+    [JsonPropertyName("canRollover")]
+    public bool? CanRollover { get; set; }
 
     [JsonPropertyName("signingAlgorithm")]
     public string? SigningAlgorithm { get; set; }

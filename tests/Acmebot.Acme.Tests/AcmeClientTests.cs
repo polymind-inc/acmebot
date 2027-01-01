@@ -340,6 +340,28 @@ public sealed class AcmeClientTests
         Assert.Equal(AcmeAccountStatuses.Deactivated, result.Account.Status);
     }
 
+    [Theory]
+    [InlineData("{")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    public async Task ChangeAccountKeyAsync_InvalidSuccessBodyRaisesProtocolError(string body)
+    {
+        var url = new Uri("https://example.com/acme/key-change");
+        using var oldSigner = AcmeSigner.CreateP256();
+        using var newSigner = AcmeSigner.CreateP256();
+        using var handler = new RecordingHandler();
+        using var http = new HttpClient(handler);
+        using var client = new AcmeClient(http, new Uri("https://example.com/acme/directory"));
+        AcmeTestSupport.EnqueueDirectory(handler, keyChange: url);
+        AcmeTestSupport.EnqueueNonce(handler);
+        handler.Enqueue(_ => AcmeTestSupport.CreateResponse(HttpStatusCode.OK, body, contentType: "application/json"));
+
+        var error = await Assert.ThrowsAsync<AcmeProtocolException>(() =>
+            client.ChangeAccountKeyAsync(AcmeTestSupport.CreateAccountHandle(oldSigner), newSigner, TestContext.Current.CancellationToken));
+        Assert.Equal(url, error.RequestUri);
+        Assert.Equal(HttpStatusCode.OK, error.StatusCode);
+    }
+
     [Fact]
     public async Task ChangeAccountKeyAsync_SendsNestedJwsToKeyChangeEndpoint()
     {

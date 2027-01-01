@@ -9,6 +9,11 @@ internal sealed class ExistingAccountStore : IAcmeStateStore
 
     public Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
     {
+        if (path == AccountKeySnapshot.CandidatePath)
+        {
+            return Task.FromResult(default(TState));
+        }
+
         object state = path == "account_key.json" ? _key : new AccountDetails
         {
             Kid = new Uri("https://acme.example/account/1"),

@@ -7,6 +7,9 @@ public interface IAcmeStateStore
 
     Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default);
 
+    async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default)
+        => await LoadAsync<object>(path, cancellationToken) is not null;
+
     // Atomically create state without replacing an existing value, even if lock ownership is lost.
     Task<bool> TryCreateAsync<TState>(TState value, string path, CancellationToken cancellationToken = default);
 

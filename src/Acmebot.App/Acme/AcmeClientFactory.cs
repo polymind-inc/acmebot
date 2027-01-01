@@ -14,23 +14,60 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
         options.Value.Endpoint,
         new AcmeClientOptions { UserAgent = $"Acmebot/{Constants.ApplicationVersion}" });
     private readonly SemaphoreSlim _clientContextLock = new(1, 1);
-    private AcmeClientContext? _clientContext;
+    private volatile AcmeClientContext? _clientContext;
+    private AcmeClientContext? _previousContext;
     private bool _disposed;
 
     internal AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeStateStore stateStore, Func<AcmeClient> createClient)
         : this(options, stateStore) => _createClient = createClient;
 
     public async Task<AcmeClientContext> CreateClientAsync(CancellationToken cancellationToken = default)
+        => (await GetContextAsync(AccountAccess.Operation, cancellationToken)).Context;
+
+    internal Task<(AcmeClientContext Context, bool Pending)> GetAccountInfoContextAsync(CancellationToken cancellationToken)
+        => GetContextAsync(AccountAccess.AccountInfo, cancellationToken);
+
+    private async Task<(AcmeClientContext Context, bool Pending)> GetContextAsync(AccountAccess access, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-
+        AcmeClientContext context;
         await _clientContextLock.WaitAsync(cancellationToken);
-
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            context = _clientContext ??= await CreateClientCoreAsync(cancellationToken);
+        }
+        finally
+        {
+            _clientContextLock.Release();
+        }
 
-            return _clientContext ??= await CreateClientCoreAsync(cancellationToken);
+        if (!await AccountKeyRollover.NeedsRefreshAsync(stateStore, context, cancellationToken))
+        {
+            // A concurrent borrower may have published the terminal context during the probe.
+            return (_clientContext, false);
+        }
+
+        await _clientContextLock.WaitAsync(cancellationToken);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (context != _clientContext)
+            {
+                return (_clientContext, false);
+            }
+
+            var snapshot = await AccountKeyRollover.RefreshAsync(stateStore, context, access, cancellationToken);
+            if (snapshot.State == AccountKeyState.Pending)
+            {
+                return (context, true);
+            }
+
+            var updated = await CreateClientCoreAsync(cancellationToken, snapshot);
+            // Earlier borrowers may still use the previous context.
+            _previousContext = context;
+            _clientContext = updated;
+            return (updated, false);
         }
         finally
         {
@@ -48,12 +85,20 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
         _disposed = true;
         _clientContextLock.Dispose();
         _clientContext?.Dispose();
+        _previousContext?.Dispose();
     }
 
-    private async Task<AcmeClientContext> CreateClientCoreAsync(CancellationToken cancellationToken)
+    internal async Task<string> RolloverAsync(CancellationToken cancellationToken)
     {
-        var account = await stateStore.LoadAsync<AccountDetails>("account.json", cancellationToken);
-        var accountKey = await stateStore.LoadAsync<AccountKey>("account_key.json", cancellationToken);
+        using var client = _createClient();
+        return await AccountKeyRollover.RunAsync(stateStore, client, cancellationToken);
+    }
+
+    private async Task<AcmeClientContext> CreateClientCoreAsync(CancellationToken cancellationToken, AccountKeySnapshot? snapshot = null)
+    {
+        var (account, accountKey) = snapshot is null
+            ? await AccountKeySnapshot.ReadAccountAsync(stateStore, cancellationToken)
+            : (snapshot.Account, snapshot.ActiveKey);
 
         AcmeSigner? signer = null;
         AcmeClient? client = null;
@@ -77,8 +122,7 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
                 if (stateLock is not null)
                 {
                     // Another worker may have initialized state while this worker was waiting.
-                    account = await stateStore.LoadAsync<AccountDetails>("account.json", stateCancellationToken);
-                    accountKey = await stateStore.LoadAsync<AccountKey>("account_key.json", stateCancellationToken);
+                    (account, accountKey) = await AccountKeySnapshot.ReadAccountAsync(stateStore, stateCancellationToken);
                 }
 
                 var contacts = GetContacts();
@@ -96,6 +140,11 @@ public sealed class AcmeClientFactory(IOptions<AcmebotOptions> options, IAcmeSta
                 }
 
                 signer = accountKey.GenerateSigner();
+                if (snapshot is null)
+                {
+                    await AccountKeySnapshot.ValidateInitialAsync(stateStore, account, accountKey, signer, stateCancellationToken);
+                }
+
                 client = _createClient();
 
                 var directory = await client.GetDirectoryAsync(stateCancellationToken);

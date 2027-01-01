@@ -7,6 +7,15 @@ public class AccountItem
     [JsonPropertyName("directoryUrl")]
     public required Uri DirectoryUrl { get; set; }
 
+    [JsonPropertyName("keyChangeSupported")]
+    public required bool KeyChangeSupported { get; set; }
+
+    [JsonPropertyName("rolloverPending")]
+    public required bool RolloverPending { get; set; }
+
+    [JsonPropertyName("canRollover")]
+    public required bool CanRollover { get; set; }
+
     [JsonPropertyName("signingAlgorithm")]
     public required string SigningAlgorithm { get; set; }
 

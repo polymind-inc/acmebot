@@ -11,6 +11,7 @@ internal static class HelpText
         await writer.WriteLineAsync("  acmebot config show");
         await writer.WriteLineAsync("  acmebot config clear");
         await writer.WriteLineAsync("  acmebot account show [options]");
+        await writer.WriteLineAsync("  acmebot account rollover --confirm [options]  Switch the account key to P-384 when no orders are active.");
         await writer.WriteLineAsync("  acmebot certificate list [options]");
         await writer.WriteLineAsync("  acmebot certificate issue --dns-name <name> [options]");
         await writer.WriteLineAsync("  acmebot certificate update-policy <certificate-name> --key-type <type> (--key-size <size> | --key-curve <curve>)");

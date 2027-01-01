@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { CertificatePolicyItem } from './types';
-import { isUnmanagedCertificateConflict, issueCertificate, renewCertificate, updateCertificatePolicy } from './acmebotApi';
+import { isUnmanagedCertificateConflict, issueCertificate, renewCertificate, rolloverAccountKey, updateCertificatePolicy } from './acmebotApi';
 
 const policy: CertificatePolicyItem = { certificateName: 'example', dnsNames: ['example.com'], dnsProviderName: 'Azure DNS', keyType: 'RSA' };
 
@@ -36,6 +36,32 @@ it('saves only the key policy without starting or polling a renewal', async () =
     method: 'PATCH',
     body: JSON.stringify({ keyType: 'EC', keyCurveName: 'P-384' }),
   }));
+});
+
+it('confirms account rollover without sending key material or retrying on failure', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ detail: 'Unsupported' }, { status: 409 }));
+  vi.stubGlobal('fetch', fetch);
+  await expect(rolloverAccountKey()).rejects.toMatchObject({ status: 409, message: 'Unsupported' });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [url, init] = fetch.mock.calls[0];
+  expect(url).toBe('/api/account/rollover');
+  expect(init?.method).toBe('POST');
+  expect(new Headers(init?.headers).get('X-Acmebot-Confirm')).toBe('ES384');
+  expect(init?.body).toBeUndefined();
+});
+
+it('requires confirmation of ES384 and refuses login redirects', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response('<html>Sign in</html>'))
+    .mockResolvedValueOnce(Response.json({ signingAlgorithm: 'ES256' }))
+    .mockResolvedValueOnce(new Response(null))
+    .mockResolvedValueOnce(Response.json({ signingAlgorithm: 'ES384' }));
+  vi.stubGlobal('fetch', fetch);
+  for (let i = 0; i < 3; i++) {
+    await expect(rolloverAccountKey()).rejects.toThrow();
+  }
+  await expect(rolloverAccountKey()).resolves.toEqual({ signingAlgorithm: 'ES384' });
+  expect(fetch.mock.calls[0][1]?.redirect).toBe('error');
 });
 
 it('rejects missing operation locations', async () => {

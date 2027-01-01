@@ -74,6 +74,8 @@ public sealed class AcmeClient : IDisposable
 
     public async Task<AcmeDirectoryResource> GetDirectoryAsync(CancellationToken cancellationToken = default) => await EnsureDirectoryAsync(forceRefresh: false, cancellationToken).ConfigureAwait(false);
 
+    public Task<AcmeDirectoryResource> RefreshDirectoryAsync(CancellationToken cancellationToken = default) => EnsureDirectoryAsync(forceRefresh: true, cancellationToken);
+
     public async Task<AcmeAccountHandle> CreateAccountAsync(
         AcmeSigner signer,
         AcmeNewAccountRequest request,
@@ -105,7 +107,7 @@ public sealed class AcmeClient : IDisposable
             signedPayload,
             cancellationToken).ConfigureAwait(false);
 
-        var resource = DeserializeUtf8<AcmeAccountResource>(response.Body);
+        var resource = ReadResource<AcmeAccountResource>(response, directory.NewAccount);
         var location = response.Location ?? throw new AcmeProtocolException(
             response.StatusCode,
             "The ACME server did not return an account URL.",
@@ -136,7 +138,7 @@ public sealed class AcmeClient : IDisposable
         ArgumentNullException.ThrowIfNull(account);
 
         var response = await SendPostAsGetAsync(account.Signer, account.AccountUrl, account.AccountUrl, cancellationToken).ConfigureAwait(false);
-        var resource = DeserializeUtf8<AcmeAccountResource>(response.Body);
+        var resource = ReadResource<AcmeAccountResource>(response, account.AccountUrl);
 
         return CreateAccountHandle(account, resource);
     }
@@ -156,7 +158,7 @@ public sealed class AcmeClient : IDisposable
             SerializeUtf8(request),
             cancellationToken).ConfigureAwait(false);
 
-        var resource = DeserializeUtf8<AcmeAccountResource>(response.Body);
+        var resource = ReadResource<AcmeAccountResource>(response, account.AccountUrl);
 
         return CreateAccountHandle(account, resource);
     }
@@ -172,7 +174,7 @@ public sealed class AcmeClient : IDisposable
             SerializeUtf8(new AcmeAccountStatusUpdateRequest { Status = AcmeAccountStatuses.Deactivated }),
             cancellationToken).ConfigureAwait(false);
 
-        var resource = DeserializeUtf8<AcmeAccountResource>(response.Body);
+        var resource = ReadResource<AcmeAccountResource>(response, account.AccountUrl);
 
         return CreateAccountHandle(account, resource);
     }
@@ -211,7 +213,7 @@ public sealed class AcmeClient : IDisposable
 
         var resource = response.Body.Length == 0
             ? account.Account
-            : DeserializeUtf8<AcmeAccountResource>(response.Body);
+            : ReadResource<AcmeAccountResource>(response, directory.KeyChange);
 
         return CreateAccountHandle(account, resource, newSigner);
     }
@@ -564,7 +566,7 @@ public sealed class AcmeClient : IDisposable
             }
 
             var response = await SendBootstrapRequestAsync(HttpMethod.Get, _directoryUrl, cancellationToken).ConfigureAwait(false);
-            _directory = DeserializeUtf8<AcmeDirectoryResource>(response.Body);
+            _directory = ReadResource<AcmeDirectoryResource>(response, _directoryUrl);
 
             return _directory;
         }
@@ -853,6 +855,15 @@ public sealed class AcmeClient : IDisposable
     }
 
     private static byte[] SerializeUtf8<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, s_jsonSerializerOptions);
+
+    private static T ReadResource<T>(AcmeRawResponse response, Uri requestUrl) where T : class
+        => TryDeserializeUtf8<T>(response.Body) ?? throw new AcmeProtocolException(
+            response.StatusCode,
+            $"The ACME server returned an invalid {typeof(T).Name} response.",
+            requestUrl,
+            replayNonce: response.ReplayNonce,
+            retryAfter: response.RetryAfter,
+            links: response.Links);
 
     private static T DeserializeUtf8<T>(ReadOnlyMemory<byte> data)
     {

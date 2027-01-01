@@ -25,7 +25,8 @@ When app role enforcement is enabled, issuance, renewal, and policy updates requ
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/account` | Show the directory URL, CAA identities, and DNS-PERSIST-01 discovery metadata. |
+| `GET` | `/api/account` | Show account signing, rollover capabilities and directory metadata. |
+| `POST` | `/api/account/rollover` | Switch the existing account to P-384. Requires `Acmebot.ManageAccount`. |
 | `GET` | `/api/configuration` | Show current ACME, general, and DNS provider settings without credential values. |
 | `GET` | `/api/certificates` | List certificates from Key Vault. |
 | `POST` | `/api/certificates` | Start certificate issuance. |
@@ -57,6 +58,9 @@ Accept: application/json
 {
   "directoryUrl": "https://acme-v02.api.letsencrypt.org/directory",
   "signingAlgorithm": "ES384",
+  "keyChangeSupported": true,
+  "rolloverPending": false,
+  "canRollover": false,
   "caaIdentities": ["letsencrypt.org"],
   "dnsPersist01": {
     "preProvisioningMetadataAvailable": false,
@@ -77,6 +81,32 @@ This endpoint requires authentication and no app role, including when `Acmebot__
 The first successful call registers an ACME account and saves its key and account state when no account exists yet, even if this deployment has never issued a certificate. Configure the contact email and any required external account binding credentials before calling it. No DNS records are changed and no certificate order is created.
 
 The dashboard's **Account** panel uses this endpoint. See [DNS-PERSIST-01](/guide/dns-persist-01) for current limitations.
+
+`keyChangeSupported` reflects the CA directory refreshed for this request. `rolloverPending` indicates a saved candidate for the current account and signing key. An administrator can retry a pending rollover even if the CA no longer advertises `keyChange`. `canRollover` reports whether the caller holds the administrative role. Older deployments may omit these fields.
+
+## Roll Over the ACME Account Key
+
+```http
+POST /api/account/rollover
+X-Acmebot-Confirm: ES384
+```
+
+Send no body. This operation always requires authentication and `Acmebot.ManageAccount`. Review [account key rollover](/guide/dashboard#account-key-rollover) first.
+
+Success returns `200 OK` with the saved signing algorithm. An ES384 account keeps its key. This endpoint never registers an account.
+
+```json
+{ "signingAlgorithm": "ES384" }
+```
+
+If the response is missing or invalid, check `GET /api/account` before retrying. A pending rollover can require recovery even when the CA has already switched keys.
+
+| Status | Action |
+| --- | --- |
+| 400 | Supply the confirmation header exactly as shown. |
+| 401 / 403 | Authenticate and check the app role. |
+| 409 | Check the reported account state conflict or missing CA capability. |
+| 502 | The result could not be confirmed. Keep the state files and retry the same request. |
 
 ## Operation Lifecycle
 

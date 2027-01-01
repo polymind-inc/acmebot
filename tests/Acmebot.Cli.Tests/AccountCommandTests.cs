@@ -40,7 +40,9 @@ public sealed class AccountCommandTests
         if (format == "json")
         {
             using var document = JsonDocument.Parse(output.ToString());
-            Assert.Equal(4, document.RootElement.EnumerateObject().Count());
+            Assert.Equal(7, document.RootElement.EnumerateObject().Count());
+            Assert.False(document.RootElement.GetProperty("rolloverPending").GetBoolean());
+            Assert.True(document.RootElement.GetProperty("keyChangeSupported").GetBoolean());
             Assert.Equal(algorithm, document.RootElement.GetProperty("signingAlgorithm").GetString());
             Assert.False(document.RootElement.TryGetProperty("accountUri", out _));
             Assert.Equal("https://ca.example/directory", document.RootElement.GetProperty("directoryUrl").GetString());
@@ -57,6 +59,8 @@ public sealed class AccountCommandTests
             Assert.Equal(
                 $"Directory URL: https://ca.example/directory{Environment.NewLine}" +
                 $"Signing algorithm: {algorithm}{Environment.NewLine}" +
+                $"CA supports key change: True{Environment.NewLine}" +
+                $"Account rollover permission: False{Environment.NewLine}" +
                 $"CAA Identities: {(hasIdentities ? "ca.example, other.example" : "<none>")}{Environment.NewLine}" +
                 $"DNS-PERSIST-01 Pre-provisioning Metadata: {(hasIdentities ? "Available" : "Not available")}{Environment.NewLine}" +
                 $"DNS-PERSIST-01 Issuer Domain Names: {(hasIdentities ? "persist.example" : "<none>")}{Environment.NewLine}" +
@@ -164,6 +168,9 @@ public sealed class AccountCommandTests
             if (algorithm is not null)
             {
                 response["signingAlgorithm"] = algorithm;
+                response["keyChangeSupported"] = true;
+                response["rolloverPending"] = false;
+                response["canRollover"] = false;
             }
             if (!omitMetadata)
             {

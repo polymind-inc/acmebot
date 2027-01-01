@@ -52,6 +52,21 @@ internal sealed partial class FileSystemAcmeStateStore : IAcmeStateStore
         }
     }
 
+    public Task<bool> ExistsAsync(string path, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            // File.Exists also returns false for access errors. Only absence is safe here.
+            _ = File.GetAttributes(ResolveStateFullPath(path));
+            return Task.FromResult(true);
+        }
+        catch (FileNotFoundException)
+        {
+            return Task.FromResult(false);
+        }
+    }
+
     public async Task<TState?> LoadAsync<TState>(string path, CancellationToken cancellationToken = default)
     {
         var fullPath = ResolveStateFullPath(path);
@@ -61,7 +76,8 @@ internal sealed partial class FileSystemAcmeStateStore : IAcmeStateStore
             return default;
         }
 
-        await using var stream = File.OpenRead(fullPath);
+        // Allow atomic replacement while a different worker finishes reading the old key.
+        await using var stream = File.Open(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
 
         return await JsonSerializer.DeserializeAsync<TState>(stream, s_jsonSerializerOptions, cancellationToken);
     }
@@ -126,9 +142,9 @@ internal sealed partial class FileSystemAcmeStateStore : IAcmeStateStore
 
     private string ResolveStateFullPath(string path)
     {
-        if (path is not ("account.json" or "account_key.json"))
+        if (path is not ("account.json" or "account_key.json" or "account_key_rollover.json"))
         {
-            throw new ArgumentException("The state file must be account.json or account_key.json.", nameof(path));
+            throw new ArgumentException("Unknown ACME account state file.", nameof(path));
         }
 
         return Path.Join(_stateDirectory, path);

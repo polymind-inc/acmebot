@@ -17,6 +17,9 @@ public class AppRoleService(IOptions<AcmebotOptions> options)
     public bool HasRevokeCertificateRole(ClaimsPrincipal claimsPrincipal) =>
         !options.Value.RequireAppRoles || IsInAppRole(claimsPrincipal, RevokeCertificateAppRole);
 
+    // Changing the shared account key always requires an explicit administrative grant.
+    public static bool CanRolloverAccountKey(ClaimsPrincipal user) => IsInAppRole(user, "Acmebot.ManageAccount");
+
     private static bool IsInAppRole(ClaimsPrincipal claimsPrincipal, string role) =>
         claimsPrincipal.Claims.Where(x => x.Type == "roles").Any(x => x.Value == role);
 }

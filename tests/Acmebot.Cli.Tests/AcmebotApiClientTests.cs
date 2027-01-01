@@ -397,6 +397,59 @@ public sealed class AcmebotApiClientTests
         Assert.Single(handler.Requests);
     }
 
+    [Fact]
+    public async Task Rollover_RejectsLoginRedirect()
+    {
+        using var handler = new RecordingHandler();
+        handler.Enqueue(_ => new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://example.com/login") } });
+        using var client = CreateClient(new HttpClient(handler));
+        var error = await Assert.ThrowsAsync<AcmebotApiException>(() => client.RolloverAccountKeyAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(HttpStatusCode.Found, error.StatusCode);
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("text/html", "<html>Sign in</html>")]
+    [InlineData("application/json", "")]
+    [InlineData("application/json", "{}")]
+    [InlineData("application/json", "{\"signingAlgorithm\":\"ES256\"}")]
+    public async Task Rollover_RejectsUnconfirmedSuccess(string mediaType, string body)
+    {
+        using var handler = new RecordingHandler();
+        handler.Enqueue(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, mediaType) });
+        using var client = CreateClient(new HttpClient(handler));
+        await Assert.ThrowsAsync<AcmebotApiException>(() => client.RolloverAccountKeyAsync(TestContext.Current.CancellationToken));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Rollover_RequiresConfirmationAndPostsOnlyOnce()
+    {
+        using var handler = new RecordingHandler();
+        handler.Enqueue(request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("/api/account/rollover", request.RequestUri!.AbsolutePath);
+            Assert.Equal("ES384", Assert.Single(request.Headers.GetValues("X-Acmebot-Confirm")));
+            Assert.Null(request.Content);
+            return CreateJsonResponse(HttpStatusCode.OK, new { signingAlgorithm = "ES384" });
+        });
+        using var client = CreateClient(new HttpClient(handler));
+        using var output = new StringWriter();
+        string[] args = ["--endpoint", "https://acmebot.example", "account", "rollover", "--json"];
+        var command = CommandLine.Parse(args);
+        var options = CliOptions.Create(command);
+        var token = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<CliException>(() => CliApplication.RunCommandAsync(command, options, client, output, TextWriter.Null, token));
+        Assert.Empty(handler.Requests);
+
+        var result = await CliApplication.RunCommandAsync(CommandLine.Parse([.. args, "--confirm"]), options, client, output, TextWriter.Null, token);
+        Assert.Equal(ExitCodes.Success, result);
+        Assert.Single(handler.Requests);
+        using var json = JsonDocument.Parse(output.ToString());
+        Assert.Equal("ES384", json.RootElement.GetProperty("signingAlgorithm").GetString());
+    }
+
     private static AcmebotApiClient CreateClient(HttpClient httpClient)
     {
         return new AcmebotApiClient(

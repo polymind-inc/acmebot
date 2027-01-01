@@ -58,6 +58,8 @@ Acmebot stores account key material in `account_key.json`, alongside `account.js
 
 Restrict access to the storage account, content share, backups, and Function App administrative tools. Protect backups with the same controls as the live key. Do not put the account key in DNS, provisioning scripts, source control, or logs. Keep the key and account metadata together when restoring state; deleting the key is not an account rotation procedure.
 
+[Account key rollover](/guide/dashboard#account-key-rollover) preserves the account URL. It does not revoke persistent authorizations or change DNS. Confirm the CA's binding rules before switching and verify authorization afterwards. Protect `account_key_rollover.json` alongside the other state files. It contains the candidate private key and remains after migration.
+
 ## Remove Authorization or Roll Back
 
 1. Identify the `_validation-persist` record for the account, CA, and domain being retired. Preserve unrelated authorization records at the same name.
