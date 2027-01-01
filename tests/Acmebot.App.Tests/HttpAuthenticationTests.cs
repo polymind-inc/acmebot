@@ -60,7 +60,7 @@ public sealed class HttpAuthenticationTests
             failure = new AggregateException(failure, new Azure.RequestFailedException(500, "cleanup"));
         }
 
-        Assert.Same(failure, await Record.ExceptionAsync(() => InvokeRolloverAsync(failure)));
+        Assert.Same(failure, await Record.ExceptionAsync(() => InvokeRolloverAsync(failure, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -72,22 +72,45 @@ public sealed class HttpAuthenticationTests
         [
             new AcmeProtocolException(System.Net.HttpStatusCode.BadRequest, "sensitive"),
             new Azure.RequestFailedException(503, "sensitive"),
-            new HttpRequestException("sensitive")
+            new HttpRequestException("sensitive"),
+            new IOException("sensitive"),
+            new UnauthorizedAccessException("sensitive"),
+            new TimeoutException("sensitive"),
+            new OperationCanceledException("sensitive", new CancellationToken(canceled: true))
         ];
 
         foreach (var failure in failures)
         {
-            var result = await InvokeRolloverAsync(cleanupFailed ? new AggregateException(failure, new IOException()) : failure);
+            var cause = cleanupFailed ? new AggregateException(failure, new IOException()) : failure;
+            var result = await InvokeRolloverAsync(cause, TestContext.Current.CancellationToken);
             var response = Assert.IsAssignableFrom<ObjectResult>(result);
             Assert.Equal(StatusCodes.Status502BadGateway, response.StatusCode);
-            Assert.DoesNotContain("sensitive", Assert.IsType<ProblemDetails>(response.Value).Detail);
+            var detail = Assert.IsType<ProblemDetails>(response.Value).Detail;
+            Assert.Contains("Keep all account files", detail);
+            Assert.DoesNotContain("sensitive", detail);
         }
     }
 
-    private static async Task<IActionResult> InvokeRolloverAsync(Exception failure)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rollover_RequestCancellationPropagates(bool cleanupFailed)
+    {
+        var aborted = new CancellationToken(canceled: true);
+        Exception failure = new OperationCanceledException(aborted);
+        if (cleanupFailed)
+        {
+            failure = new AggregateException(failure, new IOException("cleanup"));
+        }
+
+        Assert.Same(failure, await Record.ExceptionAsync(() => InvokeRolloverAsync(failure, aborted)));
+    }
+
+    private static async Task<IActionResult> InvokeRolloverAsync(Exception failure, CancellationToken requestAborted)
     {
         using var authentication = new AppServiceAuthenticationScope("true");
         var context = CertificateTestSupport.CreateHttpContext();
+        context.RequestAborted = requestAborted;
         context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("roles", "Acmebot.ManageAccount")], "aad"));
         context.Request.Headers["X-Acmebot-Confirm"] = "ES384";
         using var factory = new AcmeClientFactory(CertificateTestSupport.TestOptions, new CertificateTestSupport.ThrowingStateStore(), () => throw failure);

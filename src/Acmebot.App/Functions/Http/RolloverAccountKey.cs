@@ -59,8 +59,27 @@ public partial class RolloverAccountKey(
         {
             return RolloverFailed(ex);
         }
+        catch (IOException ex)
+        {
+            return RolloverFailed(ex);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return RolloverFailed(ex);
+        }
+        catch (TimeoutException ex)
+        {
+            return RolloverFailed(ex);
+        }
+        catch (OperationCanceledException ex) when (!req.HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            return RolloverFailed(ex);
+        }
         // Rollover records the original failure first if releasing the lock also fails.
-        catch (AggregateException ex) when (ex.InnerException is AcmeProtocolException or Azure.RequestFailedException or HttpRequestException)
+        catch (AggregateException ex) when (
+            ex.InnerException is AcmeProtocolException or Azure.RequestFailedException or HttpRequestException
+                or IOException or UnauthorizedAccessException or TimeoutException ||
+            ex.InnerException is OperationCanceledException && !req.HttpContext.RequestAborted.IsCancellationRequested)
         {
             return RolloverFailed(ex.InnerException);
         }
