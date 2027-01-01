@@ -363,6 +363,26 @@ public sealed class AcmeClientFactoryTests
     }
 
     [Fact]
+    public async Task Rollover_AccountRequestSignedWithDifferentP384KeyIsRejected()
+    {
+        using var state = new TestStateDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var store = await CreateLegacyStoreAsync(state);
+        using var http = new HttpClient(new AccountHandler { SupportsRollover = true });
+        using var factory = CreateFactory(store, http);
+        var original = await factory.CreateClientAsync(token);
+        await factory.RolloverAsync(token);
+
+        // Simulate a worker loading an unrelated ES384 key for the same account.
+        await store.SaveAsync(AccountKey.CreateDefault(), "account_key.json", token);
+        var updated = await factory.CreateClientAsync(token);
+        Assert.Equal(original.Account.AccountUrl, updated.Account.AccountUrl);
+        Assert.Equal("ES384", updated.Signer.Algorithm);
+        var error = await Assert.ThrowsAsync<AcmeProtocolException>(() => updated.Client.GetAccountAsync(updated.Account, token));
+        Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
+    }
+
+    [Fact]
     public async Task Rollover_ConcurrentWorkersChangeOnceAndRefreshCachedSigners()
     {
         using var state = new TestStateDirectory();
@@ -827,10 +847,9 @@ public sealed class AcmeClientFactoryTests
         public TaskCompletionSource Registering { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Proceed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        private static void VerifyEs384Signature(JsonElement message, JsonElement header)
+        private static bool VerifyEs384Signature(JsonElement message, JsonElement header, JsonElement jwk)
         {
             Assert.Equal("ES384", header.GetProperty("alg").GetString());
-            var jwk = header.GetProperty("jwk");
             Assert.Equal("EC", jwk.GetProperty("kty").GetString());
             Assert.Equal("P-384", jwk.GetProperty("crv").GetString());
 
@@ -847,7 +866,7 @@ public sealed class AcmeClientFactoryTests
             var signingInput = Encoding.ASCII.GetBytes($"{message.GetProperty("protected").GetString()}.{message.GetProperty("payload").GetString()}");
             var signature = Base64Url.DecodeFromChars(message.GetProperty("signature").GetString()!);
             Assert.Equal(96, signature.Length);
-            Assert.True(key.VerifyData(signingInput, signature, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+            return key.VerifyData(signingInput, signature, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -871,10 +890,10 @@ public sealed class AcmeClientFactoryTests
                     var outer = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
                     using var inner = JsonDocument.Parse(Base64Url.DecodeFromChars(outer.GetProperty("payload").GetString()!));
                     using var next = JsonDocument.Parse(Base64Url.DecodeFromChars(inner.RootElement.GetProperty("protected").GetString()!));
-                    VerifyEs384Signature(inner.RootElement, next.RootElement);
-                    var jwk = next.RootElement.GetProperty("jwk").GetRawText();
-                    _candidate ??= jwk;
-                    Assert.Equal(_candidate, jwk);
+                    var jwk = next.RootElement.GetProperty("jwk");
+                    Assert.True(VerifyEs384Signature(inner.RootElement, next.RootElement, jwk));
+                    _candidate ??= jwk.GetRawText();
+                    Assert.Equal(_candidate, jwk.GetRawText());
                     if (Interlocked.Increment(ref Changes) == 1 && Interrupt)
                     {
                         response.Dispose();
@@ -888,8 +907,17 @@ public sealed class AcmeClientFactoryTests
                 {
                     var signed = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
                     using var auth = JsonDocument.Parse(Base64Url.DecodeFromChars(signed.GetProperty("protected").GetString()!));
-                    Assert.Equal("ES384", auth.RootElement.GetProperty("alg").GetString());
                     Assert.Equal("https://acme.example/accounts/1", auth.RootElement.GetProperty("kid").GetString());
+                    Assert.NotNull(_candidate);
+                    using var candidate = JsonDocument.Parse(_candidate);
+                    if (!VerifyEs384Signature(signed, auth.RootElement, candidate.RootElement))
+                    {
+                        response.StatusCode = HttpStatusCode.Forbidden;
+                        response.Content = JsonContent.Create(new { type = "urn:ietf:params:acme:error:unauthorized" });
+                        response.Content.Headers.ContentType = new("application/problem+json");
+                        break;
+                    }
+
                     response.Content = JsonContent.Create(new { status = "valid" });
                     break;
                 }
@@ -921,7 +949,7 @@ public sealed class AcmeClientFactoryTests
                     {
                         if (VerifyEs384Signatures)
                         {
-                            VerifyEs384Signature(message, header.RootElement);
+                            Assert.True(VerifyEs384Signature(message, header.RootElement, header.RootElement.GetProperty("jwk")));
                         }
 
                         RegistrationKeys.Add(header.RootElement.GetProperty("jwk").GetRawText());
